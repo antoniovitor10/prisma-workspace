@@ -4,6 +4,7 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from 'styled-components';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrganizationStateContext, type OrganizationSummary } from '../features/organizations/OrganizationState';
+import { methodApi } from '../features/method-git/client';
 import { api } from '../services/api';
 import { theme } from '../styles/theme';
 import { ProjectSettings } from './ProjectSettings';
@@ -133,6 +134,20 @@ describe('configurações do projeto por categoria', () => {
     expect(screen.getByRole('heading', { name: 'Equipes' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Dados do projeto' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pessoas e equipes' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('abre a seção pelo nome Integrações, o mesmo da ajuda (HU-0003 CA-10)', async () => {
+    vi.spyOn(api, 'getSetupStatus').mockResolvedValue({ methodEnabled: true } as never);
+    vi.spyOn(api, 'getBoards').mockResolvedValue([]);
+    vi.spyOn(methodApi, 'identity').mockRejectedValue(new Error('Sem acesso.'));
+    vi.spyOn(methodApi, 'settings').mockRejectedValue(new Error('Sem acesso.'));
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Integrações' }));
+
+    expect(await screen.findByRole('heading', { name: 'Integrações' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Integrações' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByText('Método de trabalho')).not.toBeInTheDocument();
   });
 
   it('não oferece papel ineficaz ao responsável e persiste o papel de membro comum', async () => {
