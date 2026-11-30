@@ -2,8 +2,8 @@
 titulo: Backlog e hierarquia de itens
 resumo: Criar itens, tipos e hierarquia, filtros, priorizar por arraste e planejar a sprint pelo backlog.
 ordem: 2
-atualizado_em: 2026-11-27
-revisar_ate: 2027-05-27
+atualizado_em: 2026-11-30
+revisar_ate: 2027-05-30
 paginas:
   - /projects/:projectId/backlog#backlog
   - /projects/:projectId/items#itens-do-projeto
@@ -14,7 +14,7 @@ relacionados:
 
 ## Backlog {#backlog}
 
-A aba **Backlog** do projeto abre o **Planejamento do backlog**: o **Product backlog** de um lado e, ao lado, a sprint em planejamento. **Ampliar backlog** esconde a sprint para ver só o backlog; **Ver sprint ao lado** traz de volta.
+A aba **Backlog** do projeto abre o **Planejamento do backlog**: uma lista só, com a sprint em planejamento em cima e o **Product backlog** embaixo. A seta ao lado do nome da sprint recolhe e expande essa seção.
 
 ![Planejamento do backlog no projeto de demonstração](./imagens/backlog.png)
 
@@ -47,7 +47,7 @@ Arraste os itens dentro do Product backlog para mudar a prioridade. Com um agrup
 ## Planejar a sprint pelo backlog {#planejar-a-sprint}
 
 1. Escolha a sprint em **Sprint de planejamento**.
-2. Arraste itens do backlog para o painel da sprint, ou selecione vários e use **Mover para sprint**.
+2. Arraste itens do Product backlog para a seção da sprint, ou selecione vários e use **Mover para sprint**.
 3. **Retornar ao backlog** tira os itens selecionados da sprint.
 
 ## Itens do projeto {#itens-do-projeto}

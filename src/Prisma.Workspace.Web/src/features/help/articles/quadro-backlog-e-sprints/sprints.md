@@ -41,6 +41,10 @@ Não existe botão de iniciar: o estado vem das datas. Antes do início a sprint
 
 Ao concluir ou cancelar, o Prisma mostra quantos itens não foram concluídos e pede um destino: **Retornar ao Product Backlog** ou **Enviar para outra sprint** (escolha a **Sprint de destino**).
 
+## Entrada automática na sprint {#entrada-automatica}
+
+Quando um card sem sprint sai de uma coluna de backlog (por exemplo, de **A fazer** para **Em andamento**), ele e as subtarefas entram na sprint ativa do projeto, se houver exatamente uma. Com nenhuma ou com várias sprints ativas, o card continua sem sprint.
+
 ## Excluir uma sprint {#excluir-uma-sprint}
 
 **Excluir sprint** devolve as tarefas ao Product Backlog, no mesmo quadro e na mesma coluna. Nenhuma tarefa é excluída.

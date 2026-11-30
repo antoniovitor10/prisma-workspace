@@ -86,6 +86,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IBoardAccessService, Identity.BoardAccessService>();
         services.AddScoped<IWorkItemAccessService, Identity.WorkItemAccessService>();
         services.AddScoped<IAutomationExecutor, Services.AutomationExecutor>();
+        services.AddScoped<ISprintAutoPlanner, Services.SprintAutoPlanner>();
         services.AddScoped<IInstallationSetupService, Services.InstallationSetupService>();
         services.AddSingleton<IAiRedactionService, Services.AiRedactionService>();
         services.AddHttpClient("prisma-ai", client => client.Timeout = TimeSpan.FromMinutes(3))

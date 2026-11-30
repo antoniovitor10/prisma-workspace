@@ -28,7 +28,7 @@ public class ReportRepository : IReportRepository
             .Include(x => x.TimeEntries.Where(entry =>
                 entry.StartedAt < toExclusive
                 && (entry.EndedAt == null || entry.EndedAt > fromInclusive)))
-            .Where(x => x.Board.ProjectId == projectId);
+            .Where(x => x.Board.ProjectId == projectId && !x.Board.Project.IsArchived);
 
         if (teamId.HasValue)
             query = query.Where(x => (x.TeamId ?? x.Board.TeamId) == teamId.Value);
@@ -54,7 +54,8 @@ public class ReportRepository : IReportRepository
             .Include(entry => entry.WorkItem).ThenInclude(item => item.Team)
             .Include(entry => entry.WorkItem).ThenInclude(item => item.Board).ThenInclude(board => board.Team)
             .Where(entry => entry.StartedAt < toExclusive
-                && (entry.EndedAt == null || entry.EndedAt > fromInclusive));
+                && (entry.EndedAt == null || entry.EndedAt > fromInclusive)
+                && !entry.WorkItem.Board.Project.IsArchived);
 
         if (!string.IsNullOrWhiteSpace(userId))
             query = query.Where(entry => entry.UserId == userId);
@@ -72,7 +73,7 @@ public class ReportRepository : IReportRepository
             .Include(x => x.Stage)
             .Include(x => x.WorkflowStatus)
             .Include(x => x.CustomFieldValues)
-            .Where(x => x.Board.ProjectId == projectId && !x.IsArchived)
+            .Where(x => x.Board.ProjectId == projectId && !x.IsArchived && !x.Board.Project.IsArchived)
             .OrderBy(x => x.Number)
             .ToListAsync(cancellationToken);
 }

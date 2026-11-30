@@ -67,7 +67,7 @@ Atribuir uma tarefa a alguém não dá acesso ao projeto. Se a pessoa ainda não
 
 Abra a aba **Configurações** do projeto. O menu da esquerda tem estas seções:
 
-- **Geral**: **Dados do projeto** (nome, descrição, responsável, status, natureza, tipo de trabalho e datas, com **Salvar alterações**) e **Ciclo de vida** (**Arquivar projeto** preserva tarefas, horas, sprints e histórico; **Reativar projeto** desfaz).
+- **Geral**: **Dados do projeto** (nome, descrição, responsável, status, natureza, tipo de trabalho e datas, com **Salvar alterações**) e **Ciclo de vida** (**Arquivar projeto** preserva tarefas, horas, sprints e histórico, mas tira tudo de Meu trabalho, Meu Tempo, equipes e relatórios; **Reativar projeto** desfaz).
 - **Pessoas e equipes**: membros, papéis e equipes vinculadas (veja acima).
 - **Classificação**: etiquetas e campos personalizados.
 - **Fluxo de trabalho**: atalho para as colunas, que se configuram no Kanban.

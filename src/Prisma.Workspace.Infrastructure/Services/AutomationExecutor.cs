@@ -20,10 +20,13 @@ public sealed class AutomationExecutor : IAutomationExecutor
     private readonly IProjectAccessService _projectAccess;
     private readonly IMethodFeatureConfiguration? _methodFeature;
     private readonly IMethodTransitionPolicy? _methodPolicy;
+    private readonly ISprintAutoPlanner? _sprintPlanner;
 
     public AutomationExecutor(AppDbContext context, IWorkflowRepository workflow, IProjectAccessService projectAccess,
-        IMethodFeatureConfiguration? methodFeature = null, IMethodTransitionPolicy? methodPolicy = null)
-        => (_context, _workflow, _projectAccess, _methodFeature, _methodPolicy) = (context, workflow, projectAccess, methodFeature, methodPolicy);
+        IMethodFeatureConfiguration? methodFeature = null, IMethodTransitionPolicy? methodPolicy = null,
+        ISprintAutoPlanner? sprintPlanner = null)
+        => (_context, _workflow, _projectAccess, _methodFeature, _methodPolicy, _sprintPlanner)
+            = (context, workflow, projectAccess, methodFeature, methodPolicy, sprintPlanner);
 
     public async Task ExecuteStageEnteredAsync(
         Guid workItemId,
@@ -194,6 +197,7 @@ public sealed class AutomationExecutor : IAutomationExecutor
             StageId = destination.Id,
             EnteredAt = now
         });
+        var previousStageId = item.StageId;
         item.StageId = destination.Id;
         item.WorkflowStatusId = destination.WorkflowStatusId;
         item.CompletedAt = destination.Category == StageCategory.Done
@@ -201,6 +205,8 @@ public sealed class AutomationExecutor : IAutomationExecutor
             : null;
         if (destination.Category == StageCategory.InProgress && item.StartDate is null)
             item.StartDate = DateOnly.FromDateTime(now.UtcDateTime);
+        if (_sprintPlanner is not null)
+            await _sprintPlanner.ApplyAsync(item, previousStageId, destination, ct);
         return AutomationOutcome.Change(destination.Id);
     }
 

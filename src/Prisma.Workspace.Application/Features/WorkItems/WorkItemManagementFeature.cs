@@ -254,6 +254,7 @@ public class UpdateWorkItemCommandHandler : IRequestHandler<UpdateWorkItemComman
     private readonly IBoardRealtimeNotifier? _realtime;
     private readonly IPlatformNotificationPublisher? _notifications;
     private readonly IHtmlSanitizer? _htmlSanitizer;
+    private readonly ISprintAutoPlanner? _sprintPlanner;
 
     public UpdateWorkItemCommandHandler(
         IWorkItemManagementRepository management,
@@ -267,9 +268,10 @@ public class UpdateWorkItemCommandHandler : IRequestHandler<UpdateWorkItemComman
         IWorkflowRepository? workflow = null,
         IBoardRealtimeNotifier? realtime = null,
         IPlatformNotificationPublisher? notifications = null,
-        IHtmlSanitizer? htmlSanitizer = null)
-        => (_management, _projectAccess, _permissions, _stages, _teams, _users, _feed, _automations, _workflow, _realtime, _notifications, _htmlSanitizer)
-            = (management, projectAccess, permissions, stages, teams, users, feed, automations, workflow, realtime, notifications, htmlSanitizer);
+        IHtmlSanitizer? htmlSanitizer = null,
+        ISprintAutoPlanner? sprintPlanner = null)
+        => (_management, _projectAccess, _permissions, _stages, _teams, _users, _feed, _automations, _workflow, _realtime, _notifications, _htmlSanitizer, _sprintPlanner)
+            = (management, projectAccess, permissions, stages, teams, users, feed, automations, workflow, realtime, notifications, htmlSanitizer, sprintPlanner);
 
     public async Task Handle(UpdateWorkItemCommand request, CancellationToken ct)
     {
@@ -402,6 +404,9 @@ public class UpdateWorkItemCommandHandler : IRequestHandler<UpdateWorkItemComman
         if (destinationStage?.Category == StageCategory.InProgress && item.StartDate is null)
             item.StartDate = DateOnly.FromDateTime(now.UtcDateTime);
         item.UpdatedAt = now;
+        // Depois do tipo: só card entra sozinho na sprint.
+        if (stageChanged && _sprintPlanner is not null)
+            await _sprintPlanner.ApplyAsync(item, previous.StageId, destinationStage!, ct);
 
         var current = new
         {

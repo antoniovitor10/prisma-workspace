@@ -90,8 +90,8 @@ test('product backlog representa pai, filhos e subtarefa órfã sem criar hierar
 test('participantes e histórico usam nome funcional e nunca e-mail como rótulo', async ({ page, authenticatedGoto }) => {
   const projectId = await resolveSeedProjectId(page);
   await authenticatedGoto(`/projects/${projectId}/backlog`);
-  await waitForBacklog(page);
-  const item = page.getByTestId('backlog-item').first();
+  const panel = await waitForBacklog(page);
+  const item = panel.getByTestId('backlog-item').first();
   await expect(item).toBeVisible({ timeout: 15_000 });
   const workItemId = await item.getAttribute('data-work-item-id');
   expect(workItemId).toBeTruthy();

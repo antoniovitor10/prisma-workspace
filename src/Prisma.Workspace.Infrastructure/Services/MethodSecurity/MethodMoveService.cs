@@ -88,6 +88,8 @@ public sealed class MethodMoveService(AppDbContext db, IMethodAccessContext acce
                 item.CompletedAt = stage.Category == StageCategory.Done ? item.CompletedAt ?? item.UpdatedAt : null;
                 if (stage.Category == StageCategory.InProgress && item.StartDate is null)
                     item.StartDate = DateOnly.FromDateTime(item.UpdatedAt.UtcDateTime);
+                if (previousStage != stage.Id)
+                    await new SprintAutoPlanner(db, access).ApplyAsync(item, previousStage, stage, cancellationToken);
                 db.MethodExecution = new MethodMoveExecution(request);
                 await db.SaveChangesAsync(cancellationToken);
                 var movement = db.MethodExecution.Result
