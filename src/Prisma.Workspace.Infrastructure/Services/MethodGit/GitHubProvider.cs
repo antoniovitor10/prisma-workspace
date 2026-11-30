@@ -36,6 +36,9 @@ public sealed partial class GitHubProvider : IGitProvider
     private readonly ConcurrentDictionary<string, DateTimeOffset> _notBefore = new();
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private sealed record InstallationSession(string Token, DateTimeOffset ExpiresAtUtc, string FullName);
+    // A 2026-03-10 removeu merge_commit_sha das respostas de PR, a evidência de merge que o Prisma guarda e exige
+    // para mover o card. Só troque a versão com outra fonte para esse SHA.
+    internal const string ApiVersion = "2022-11-28";
     public string Provider => "github";
 
     public GitHubProvider(IHttpClientFactory clients, IMethodGitSecretStore secrets, IConfiguration configuration,
@@ -279,7 +282,7 @@ public sealed partial class GitHubProvider : IGitProvider
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.UserAgent.ParseAdd("Prisma-Method-Git/1.0");
-        request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
+        request.Headers.Add("X-GitHub-Api-Version", ApiVersion);
         if (body is not null) request.Content = JsonContent.Create(body);
         try
         {

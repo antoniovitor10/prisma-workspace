@@ -14,6 +14,7 @@ import { api } from '../services/api';
 import { DependencyAutocomplete, type DependencyWorkItemOption } from '../features/task/DependencyAutocomplete';
 import type { ProjectSummary } from './Projects';
 import { ActionButton } from '../components/ActionButton';
+import { enqueueWikiWrite } from '../utils/wikiWriteQueue';
 
 interface WikiNode { id: string; parentPageId: string | null; title: string; position: number; updatedAt: string; lockedByOther: boolean; }
 interface WikiLock { lockedByUserId: string | null; lockedByName: string | null; lockedAt: string | null; lockedByOther: boolean; }
@@ -271,6 +272,7 @@ function WikiEditor({ projectId, page }: { projectId: string; page: WikiPage }) 
   const readOnly = !page.canEdit || page.lock.lockedByOther;
   const saveTimer = useRef<number | undefined>(undefined);
   const latestHtml = useRef<string>(page.contentHtml);
+  const dirty = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -281,37 +283,40 @@ function WikiEditor({ projectId, page }: { projectId: string; page: WikiPage }) 
     editable: !readOnly,
     onUpdate: ({ editor: instance }) => {
       latestHtml.current = instance.getHTML();
+      dirty.current = true;
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => void flush(), 1200);
     },
   }, [page.id]);
 
   const flush = useCallback(async () => {
-    if (readOnly) return;
+    if (readOnly || !dirty.current) return;
+    dirty.current = false;
     try {
       setStatus('saving');
-      await api.saveWikiContent(projectId, page.id, latestHtml.current);
+      await enqueueWikiWrite(page.id, () => api.saveWikiContent(projectId, page.id, latestHtml.current));
       setStatus('saved');
-    } catch { setStatus('error'); }
+    } catch { dirty.current = true; setStatus('error'); }
   }, [projectId, page.id, readOnly]);
 
   // Trava: adquire ao abrir e mantém com heartbeat; libera ao sair.
   useEffect(() => {
     if (readOnly) return;
     let alive = true;
-    void api.acquireWikiLock(projectId, page.id).catch(() => undefined);
-    const beat = window.setInterval(() => { if (alive) void api.acquireWikiLock(projectId, page.id).catch(() => undefined); }, 90_000);
+    const acquire = () => void enqueueWikiWrite(page.id, () => api.acquireWikiLock(projectId, page.id)).catch(() => undefined);
+    acquire();
+    const beat = window.setInterval(() => { if (alive) acquire(); }, 90_000);
     return () => {
       alive = false;
       window.clearInterval(beat);
       window.clearTimeout(saveTimer.current);
       void flush();
-      void api.releaseWikiLock(projectId, page.id).catch(() => undefined);
+      void enqueueWikiWrite(page.id, () => api.releaseWikiLock(projectId, page.id)).catch(() => undefined);
     };
   }, [projectId, page.id, readOnly, flush]);
 
   const renameMutation = useMutation({
-    mutationFn: (value: string) => api.renameWikiPage(projectId, page.id, value),
+    mutationFn: (value: string) => enqueueWikiWrite(page.id, () => api.renameWikiPage(projectId, page.id, value)),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['wiki-tree', projectId] }); },
   });
   const commitTitle = () => { const value = title.trim(); if (value && value !== page.title) renameMutation.mutate(value); };

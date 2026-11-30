@@ -87,6 +87,14 @@ public sealed class GitHubProviderPollTests
         Assert.Empty(github.Requests);
     }
 
+    [Fact]
+    public async Task Merged_pull_request_keeps_the_merge_sha_that_the_newer_api_version_removed()
+    {
+        var pr = await Provider(new FakeGitHub()).GetPullRequestAsync(Repository(), 6);
+        Assert.True(pr.IsMerged);
+        Assert.Equal(new string('c', 40), pr.MergeSha);
+    }
+
     internal sealed class FakeTokens : IGitReadTokenSource
     {
         public bool Revoked { get; init; }
@@ -117,10 +125,25 @@ public sealed class GitHubProviderPollTests
                     head = new { @ref = "feat/pagamento", sha = new string('b', 40), repo = new { id = 777001 } },
                     @base = new { @ref = "main", repo = new { id = 777001 } }, user = new { id = 1, login = "dev" },
                 } },
+                "/repos/detranse/canais-mobile/pulls/6" => MergedPullRequest(request.Headers.GetValues("X-GitHub-Api-Version").Single()),
                 _ => null,
             };
             return Task.FromResult(body is null ? new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}") }
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") });
+        }
+
+        // Como o GitHub: a partir da 2026-03-10, a resposta de PR não traz merge_commit_sha.
+        private static Dictionary<string, object?> MergedPullRequest(string apiVersion)
+        {
+            var pr = new Dictionary<string, object?>
+            {
+                ["number"] = 6, ["html_url"] = "https://github.com/detranse/canais-mobile/pull/6", ["title"] = "Mergeado", ["state"] = "closed", ["draft"] = false,
+                ["created_at"] = Now, ["updated_at"] = Now, ["closed_at"] = Now, ["merged_at"] = Now, ["merged"] = true,
+                ["head"] = new { @ref = "feat/pagamento", sha = new string('b', 40), repo = new { id = 777001 } },
+                ["base"] = new { @ref = "main", repo = new { id = 777001 } }, ["user"] = new { id = 1, login = "dev" },
+            };
+            if (string.CompareOrdinal(apiVersion, "2026-03-10") < 0) pr["merge_commit_sha"] = new string('c', 40);
+            return pr;
         }
     }
 }
