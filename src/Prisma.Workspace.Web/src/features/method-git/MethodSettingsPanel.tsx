@@ -38,7 +38,7 @@ export function MethodSettingsPanel({ projectId, boards = [] }: Props) {
   const currentView = tabs.find(tab => tab.id === view && tab.visible)?.id ?? 'unlinked';
 
   return <Surface aria-labelledby="method-settings-title">
-    <Header><div><HelpTitleRow><h2 id="method-settings-title">Método de trabalho</h2><HelpButton target="integrations" label="Ajuda sobre integrações" /></HelpTitleRow>
+    <Header><div><HelpTitleRow><h2 id="method-settings-title">Integrações</h2><HelpButton target="integrations" label="Ajuda sobre integrações" /></HelpTitleRow>
       <Hint>Acompanhe as tasks com agentes e evidências do GitHub. As pessoas continuam movimentando os cards pelo quadro.</Hint></div>
       {settings.data && canManage && <Button as={ActionButton} type="button" disabled={action.pending !== null && action.pending !== 'toggle'} loading={action.pending === 'toggle'}
         loadingLabel={settings.data.enabled ? 'Pausando método' : 'Reativando método'} onClick={() => action.run('toggle',

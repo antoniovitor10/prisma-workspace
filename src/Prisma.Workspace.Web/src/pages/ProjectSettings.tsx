@@ -195,7 +195,7 @@ export function ProjectSettings() {
         </MenuItem>
       ))}
       {methodEnabled && <MenuItem type="button" $active={secao === 'metodo'} aria-current={secao === 'metodo' ? 'true' : undefined}
-        onClick={() => irPara('metodo')}>Método de trabalho</MenuItem>}
+        onClick={() => irPara('metodo')}>Integrações</MenuItem>}
     </Menu>
 
     <Grid>
