@@ -433,6 +433,7 @@ public sealed class BulkWorkItemsCommandHandler : IRequestHandler<BulkWorkItemsC
     private readonly IAutomationExecutor? _automation;
     private readonly IBoardRealtimeNotifier? _realtime;
     private readonly IPlatformNotificationPublisher? _notifications;
+    private readonly ISprintAutoPlanner? _sprintPlanner;
 
     public BulkWorkItemsCommandHandler(
         IProductivityRepository repository,
@@ -442,9 +443,10 @@ public sealed class BulkWorkItemsCommandHandler : IRequestHandler<BulkWorkItemsC
         IWorkflowRepository workflow,
         IAutomationExecutor? automation = null,
         IBoardRealtimeNotifier? realtime = null,
-        IPlatformNotificationPublisher? notifications = null)
-        => (_repository, _access, _permissions, _users, _workflow, _automation, _realtime, _notifications)
-            = (repository, access, permissions, users, workflow, automation, realtime, notifications);
+        IPlatformNotificationPublisher? notifications = null,
+        ISprintAutoPlanner? sprintPlanner = null)
+        => (_repository, _access, _permissions, _users, _workflow, _automation, _realtime, _notifications, _sprintPlanner)
+            = (repository, access, permissions, users, workflow, automation, realtime, notifications, sprintPlanner);
 
     public async Task Handle(BulkWorkItemsCommand request, CancellationToken ct)
     {
@@ -466,7 +468,10 @@ public sealed class BulkWorkItemsCommandHandler : IRequestHandler<BulkWorkItemsC
 
         foreach (var item in items)
         {
+            var previousStageId = item.StageId;
             if (!Apply(item, request, target, now)) continue;
+            if (request.Action == BulkActionType.Move && _sprintPlanner is not null)
+                await _sprintPlanner.ApplyAsync(item, previousStageId, target.Stage!, ct);
             item.UpdatedAt = now;
             changedItems.Add(item);
             events.Add(TaskEvent.Registrar(item.Id, request.ActorId, "bulk_action",

@@ -45,6 +45,53 @@ public class ArchivedProjectVisibilityTests
         Assert.Equal(2, (await new MyWorkRepository(db).GetTasksAsync("actor")).Count);
     }
 
+    [Fact]
+    public async Task HoursOfTheArchivedProjectLeavePersonalTimeAndTeams()
+    {
+        await using var db = await SeedAsync();
+        var (from, to) = (DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var entries = new TimeEntryRepository(db);
+
+        Assert.Equal("Ativa", Assert.Single(await entries.GetByUserInRangeWithWorkItemAsync("actor", from, to)).WorkItem.Title);
+        Assert.Single(await entries.GetByUserInRangeAsync("actor", from, to));
+        Assert.Single(await entries.GetByUsersInRangeAsync(["actor"], from, to));
+        Assert.Equal(3600, await entries.GetTotalSecondsByUserIdAsync("actor"));
+    }
+
+    [Fact]
+    public async Task ReportsHideTheArchivedProjectEvenWhenItIsChosen()
+    {
+        await using var db = await SeedAsync();
+        var (from, to) = (DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var archivedId = (await db.Projects.SingleAsync(x => x.IsArchived)).Id;
+        var analytics = new AnalyticsRepository(db);
+        var reports = new ReportRepository(db);
+
+        Assert.Equal("Ativa", Assert.Single(await reports.GetOrganizationTimeEntriesAsync(from, to, null, null)).WorkItem.Title);
+        Assert.Empty(await reports.GetTimeReportItemsAsync(archivedId, from, to, null, null));
+        Assert.Equal("Ativa", Assert.Single(await analytics.GetTimeEntriesAsync(null)).WorkItem.Title);
+        Assert.Empty(await analytics.GetTimeEntriesAsync(archivedId));
+        Assert.Equal("Ativa", Assert.Single(await analytics.GetWorkItemsAsync(null)).Title);
+        Assert.Empty(await analytics.GetWorkItemsAsync(archivedId));
+        Assert.Equal("Ativa", Assert.Single(await analytics.GetProjectsAsync()).Name);
+    }
+
+    [Fact]
+    public async Task HidingHoursKeepsThemAndTheRunningTimerCanStillBeStopped()
+    {
+        await using var db = await SeedAsync();
+        var archivedItem = await db.WorkItems.SingleAsync(x => x.Title == "Arquivada");
+        var entries = new TimeEntryRepository(db);
+        await entries.AddAsync(TimeEntry.IniciarAgora(archivedItem.Id, "actor", null));
+
+        Assert.NotNull(await entries.GetRunningByUserAsync("actor"));
+        Assert.Equal(3, await db.TimeEntries.CountAsync());
+
+        (await db.Projects.SingleAsync(x => x.IsArchived)).IsArchived = false;
+        await db.SaveChangesAsync();
+        Assert.True(await entries.GetTotalSecondsByUserIdAsync("actor") >= 7200);
+    }
+
     private static async Task<AppDbContext> SeedAsync()
     {
         var org = Guid.NewGuid();
@@ -62,7 +109,10 @@ public class ArchivedProjectVisibilityTests
                 ResponsibleId = "actor", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
             var approval = Approval.Solicitar(item.Id, "other", "actor");
             approval.WorkItem = item;
-            db.AddRange(project, board, item, approval, new Comment
+            var start = DateTimeOffset.UtcNow.AddHours(-2);
+            var entry = TimeEntry.Manual(item.Id, "actor", start, start.AddHours(1), null);
+            entry.WorkItem = item;
+            db.AddRange(project, board, item, approval, entry, new Comment
             {
                 Id = Guid.NewGuid(), WorkItemId = item.Id, WorkItem = item, UserId = "other", UserName = "Outra pessoa",
                 Content = "Comentário", CreatedAt = DateTimeOffset.UtcNow,

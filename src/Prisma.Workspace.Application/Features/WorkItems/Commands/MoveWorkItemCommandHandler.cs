@@ -27,6 +27,7 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
     private readonly IMethodFeatureConfiguration? _methodFeature;
     private readonly IMethodGitStore? _methodStore;
     private readonly IMethodMoveService? _methodMovement;
+    private readonly ISprintAutoPlanner? _sprintPlanner;
 
     public MoveWorkItemCommandHandler(
         IWorkItemRepository workItemRepository,
@@ -40,7 +41,8 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
         IUserDirectory? users = null,
         IMethodFeatureConfiguration? methodFeature = null,
         IMethodGitStore? methodStore = null,
-        IMethodMoveService? methodMovement = null)
+        IMethodMoveService? methodMovement = null,
+        ISprintAutoPlanner? sprintPlanner = null)
     {
         _workItemRepository = workItemRepository;
         _stageRepository = stageRepository;
@@ -52,6 +54,7 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
         _notifications = notifications;
         _users = users;
         _methodFeature = methodFeature; _methodStore = methodStore; _methodMovement = methodMovement;
+        _sprintPlanner = sprintPlanner;
     }
 
     public async Task Handle(MoveWorkItemCommand request, CancellationToken cancellationToken)
@@ -139,6 +142,8 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
 
                 workItem.StageId = request.DestinationStageId;
                 workItem.WorkflowStatusId = destStage?.WorkflowStatusId;
+                if (_sprintPlanner is not null)
+                    await _sprintPlanner.ApplyAsync(workItem, previousStageId, destStage!, cancellationToken);
             }
 
             workItem.CompletedAt = destStage?.Category == StageCategory.Done

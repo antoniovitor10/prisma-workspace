@@ -15,3 +15,5 @@ substitui: ""
   planejadas em sprint. Kanban e sprint são recortes do mesmo `WorkItem`; a tarefa pode permanecer no Kanban
   sem `SprintId`. Excluir uma sprint remove apenas o vínculo `SprintId`, preserva quadro, coluna, conteúdo e
   histórico da tarefa e faz os itens voltarem ao Product Backlog padrão. (2026-08-24)
+
+> Emendada pela ADR-0107 (2026-11-30): o card sem sprint que sai da coluna de backlog entra na única sprint ativa.

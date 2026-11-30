@@ -98,7 +98,8 @@ Atualmente, a visualização do Product Backlog no frontend (`BacklogPlanner.tsx
 28. O Product Backlog lista por padrão somente tarefas com `SprintId = null`.
 29. Um filtro explícito permite incluir também tarefas já vinculadas a sprint, sem criar cópias.
 30. Kanban e sprint são recortes do mesmo `WorkItem`; uma tarefa pode permanecer no Kanban sem pertencer a
-    qualquer sprint.
+    qualquer sprint. Ao sair da coluna de backlog sem sprint, o card entra na sprint ativa do projeto, se houver
+    exatamente uma (ADR-0107).
 31. Excluir uma sprint remove somente `SprintId`; quadro, coluna, conteúdo e histórico permanecem, e a tarefa
     volta a aparecer no Product Backlog padrão.
 

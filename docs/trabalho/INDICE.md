@@ -135,3 +135,7 @@
 | [ADR-0103](../decisoes/ADR-0103-adocao-do-metodo-de-trabalho.md) | Adoção do método de trabalho v0.5.1 com rastreador Prisma e reforma do fluxo AI-Native | aceita | 2026-10-21 |
 | [ADR-0104](../decisoes/ADR-0104-time-de-agentes-2026-10-21.md) | Reconstrução do time de agentes de 2026-10-21 (Maestro, Agulha, Linha e Esquadro) | aceita | 2026-10-21 |
 | [ADR-0105](../decisoes/ADR-0105-risco-aceito-hotfix-sem-rastreador.md) | Risco aceito: hotfix do Prisma segue pela skill hotfix-producao sem rastreador quando o próprio Prisma cai | aceita | 2026-10-21 |
+| [ADR-0106](../decisoes/ADR-0106-github-app-com-escrita-so-em-pull-requests-para-abrir-pr-pelo.md) | GitHub App com escrita só em Pull requests, para abrir PR pelo card por ação humana na UI | aceita | 2026-11-12 |
+| [ADR-0106](../decisoes/ADR-0106-task-do-metodo-filha-de-historia-do-metodo.md) | Task do método pode ser filha de uma História do método no mesmo quadro; religar à História não é troca de identidade | aceita | 2026-11-27 |
+| [ADR-0107](../decisoes/ADR-0107-card-que-sai-do-backlog-entra-na-sprint-ativa-unica.md) | Card que sai da coluna de backlog entra na única sprint ativa do projeto | aceita | 2026-11-30 |
+| [ADR-0108](../decisoes/ADR-0108-projeto-arquivado-sai-tambem-das-horas-e-relatorios.md) | Projeto arquivado sai também das horas, das equipes e dos relatórios | aceita | 2026-11-30 |

@@ -28,7 +28,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.CustomFieldValues)
             .Include(x => x.OutgoingLinks).ThenInclude(x => x.TargetWorkItem)
             .Include(x => x.IncomingLinks).ThenInclude(x => x.SourceWorkItem)
-            .AsQueryable();
+            .Where(x => !x.Board.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.Board.ProjectId == projectId);
         return await query.OrderByDescending(x => x.CreatedAt).Take(RowLimit).ToListAsync(cancellationToken);
     }
@@ -44,7 +44,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.WorkItem).ThenInclude(x => x.TimeEntries)
             .Include(x => x.WorkItem).ThenInclude(x => x.CustomFieldValues)
             .Include(x => x.Messages)
-            .AsQueryable();
+            .Where(x => !x.WorkItem.Board.Project.IsArchived);
         if (projectId.HasValue)
             query = query.Where(x => x.WorkItem.Board.ProjectId == projectId
                 || x.ExternalPortal.ProjectId == projectId);
@@ -56,6 +56,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.Boards).ThenInclude(x => x.WorkItems)
             .Include(x => x.Teams)
             .Include(x => x.Sprints)
+            .Where(x => !x.IsArchived)
             .OrderBy(x => x.Name).Take(RowLimit).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Team>> GetTeamsAsync(CancellationToken cancellationToken = default)
@@ -72,7 +73,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.Team)
             .Include(x => x.WorkItems)
             .Include(x => x.ItemSnapshots)
-            .AsQueryable();
+            .Where(x => !x.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
         return await query.OrderByDescending(x => x.StartDate).Take(RowLimit).ToListAsync(cancellationToken);
     }
@@ -84,7 +85,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.WorkItem).ThenInclude(x => x.Board).ThenInclude(x => x.Project)
             .Include(x => x.WorkItem).ThenInclude(x => x.Board).ThenInclude(x => x.Team)
             .Include(x => x.WorkItem).ThenInclude(x => x.Team)
-            .AsQueryable();
+            .Where(x => !x.WorkItem.Board.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.WorkItem.Board.ProjectId == projectId);
         return await query.OrderByDescending(x => x.StartedAt).Take(RowLimit).ToListAsync(cancellationToken);
     }
@@ -95,7 +96,8 @@ public class AnalyticsRepository : IAnalyticsRepository
         var mention = string.IsNullOrWhiteSpace(email) ? null : $"@{email}";
         return await _context.Comments.AsNoTracking()
             .Include(x => x.WorkItem).ThenInclude(x => x.Board).ThenInclude(x => x.Project)
-            .Where(x => x.UserId != userId && mention != null && x.Content.Contains(mention))
+            .Where(x => x.UserId != userId && mention != null && x.Content.Contains(mention)
+                && !x.WorkItem.Board.Project.IsArchived)
             .OrderByDescending(x => x.CreatedAt).Take(200).ToListAsync(cancellationToken);
     }
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from 'styled-components';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,59 +66,66 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const painelSprint = () => screen.queryByRole('heading', { name: 'Sprint 12' });
+const secaoSprint = () => screen.findByRole('region', { name: 'Sprint 12' });
+const secaoBacklog = () => screen.findByRole('region', { name: 'Product backlog' });
 
-describe('visão ampla do backlog', () => {
-  it('mostra o painel da sprint ao lado por padrão', async () => {
+describe('lista única do planejamento', () => {
+  it('mostra a sprint em cima e o product backlog embaixo, com um só cabeçalho de colunas', async () => {
+    vi.mocked(api.getProjectBacklog).mockResolvedValue([
+      ...items,
+      { ...items[0], id: 'story-2', number: 12, title: 'Publicar versão', sprintId: 'sprint-1' },
+    ]);
     renderPlanner();
 
-    await waitFor(() => expect(painelSprint()).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Ampliar backlog' })).toHaveAttribute('aria-pressed', 'false');
+    const sprintSection = await secaoSprint();
+    const backlogSection = await secaoBacklog();
+    expect(await within(sprintSection).findByRole('textbox', { name: 'Título de Publicar versão' })).toBeInTheDocument();
+    expect(within(backlogSection).getByRole('textbox', { name: 'Título de Abrir solicitação' })).toBeInTheDocument();
+    expect(sprintSection.compareDocumentPosition(backlogSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('Relações')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Ampliar backlog' })).not.toBeInTheDocument();
   });
 
-  it('esconde o painel da sprint ao ampliar e o traz de volta', async () => {
+  it('recolhe a sprint, guarda a preferência e expande de novo', async () => {
+    vi.mocked(api.getProjectBacklog).mockResolvedValue([{ ...items[0], sprintId: 'sprint-1' }]);
     renderPlanner();
-    await waitFor(() => expect(painelSprint()).toBeInTheDocument());
+    expect(await screen.findByRole('textbox', { name: 'Título de Abrir solicitação' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ampliar backlog' }));
+    const recolher = screen.getByRole('button', { name: 'Recolher sprint' });
+    expect(recolher).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(recolher);
 
-    await waitFor(() => expect(painelSprint()).not.toBeInTheDocument());
-    const voltar = screen.getByRole('button', { name: 'Ver sprint ao lado' });
-    expect(voltar).toHaveAttribute('aria-pressed', 'true');
-    // O backlog nao pode desaparecer junto: e ele que ganha a largura.
-    expect(screen.getByRole('heading', { name: /Product backlog/i })).toBeInTheDocument();
-
-    fireEvent.click(voltar);
-    await waitFor(() => expect(painelSprint()).toBeInTheDocument());
-  });
-
-  it('guarda a preferência e volta ampliado', async () => {
-    renderPlanner();
-    await waitFor(() => expect(painelSprint()).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Ampliar backlog' }));
+    expect(screen.queryByRole('textbox', { name: 'Título de Abrir solicitação' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sprint 12' })).toBeInTheDocument();
+    expect(await secaoBacklog()).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem('prisma_workspace_backlog_amplo')).toBe('true'));
 
     cleanup();
     renderPlanner();
-
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Ver sprint ao lado' })).toBeInTheDocument());
-    expect(painelSprint()).not.toBeInTheDocument();
+    const expandir = await screen.findByRole('button', { name: 'Expandir sprint' });
+    expect(expandir).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandir);
+    expect(await screen.findByRole('textbox', { name: 'Título de Abrir solicitação' })).toBeInTheDocument();
   });
 
-  it('mantém como planejar sem o painel: seleção abre a barra em massa com sprint e destino', async () => {
+  it('com a sprint recolhida, a seleção ainda move os itens para ela', async () => {
     localStorage.setItem('prisma_workspace_backlog_amplo', 'true');
+    const plan = vi.spyOn(api, 'planSprint').mockResolvedValue(undefined);
     renderPlanner();
 
-    await waitFor(() => expect(
-      screen.getByRole('textbox', { name: 'Título de Abrir solicitação' })).toBeInTheDocument());
-    expect(painelSprint()).not.toBeInTheDocument();
-
-    // Sem o painel da sprint nao ha alvo de arraste; planejar por selecao precisa continuar
-    // possivel, senao o modo amplo tiraria funcao em silencio.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Abrir solicitação' }));
-
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar Abrir solicitação' }));
     expect(await screen.findByRole('combobox', { name: 'Sprint para ação em massa' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mover para sprint' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mover para sprint' }));
+    await waitFor(() => expect(plan).toHaveBeenCalledWith('project-1', 'sprint-1', ['story-1']));
+  });
+
+  it('não usa sprint encerrada como seção de planejamento', async () => {
+    vi.mocked(api.getProjectSprints).mockResolvedValue([{ ...sprint, status: 3 }]);
+    renderPlanner();
+
+    expect(await screen.findByRole('region', { name: 'Sprint' })).toBeInTheDocument();
+    expect(await screen.findByText('Crie uma sprint na aba Sprints para planejar os itens do backlog.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Sprint de planejamento' })).not.toBeInTheDocument();
   });
 });
 

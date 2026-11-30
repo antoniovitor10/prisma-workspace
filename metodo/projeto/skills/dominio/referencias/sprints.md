@@ -56,6 +56,8 @@ simultâneas, exclusão transacional — e **descarta a associação N:N**. Regi
 20. Product Backlog, Kanban e sprint são recortes do mesmo `WorkItem`; não existem cópias.
 21. O Product Backlog mostra por padrão tarefas sem sprint e oferece filtro para incluir as já planejadas.
 22. Incluir, transferir ou retirar de sprint **não altera** quadro, coluna nem posição.
+    No sentido inverso, o card sem sprint que sai de uma coluna de backlog entra, com as descendentes ativas, na
+    sprint ativa do projeto quando existe exatamente uma; com nenhuma ou várias, continua sem sprint (ADR-0107).
 
 ### Planejamento hierárquico
 

@@ -4,9 +4,11 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import {
@@ -24,13 +26,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
-  Columns2,
   ExternalLink,
   GripVertical,
   Layers3,
   Link2,
   ListFilter,
-  Maximize2,
   Plus,
   RotateCcw,
   Search,
@@ -259,28 +259,36 @@ const BulkBar = styled.div`
   }
 `;
 
-const CHAVE_BACKLOG_AMPLO = 'prisma_workspace_backlog_amplo';
+// A chave guarda desde antes a preferência de esconder a sprint; hoje ela recolhe a seção.
+const CHAVE_SPRINT_RECOLHIDA = 'prisma_workspace_backlog_amplo';
 const CHAVE_FILTROS_ABERTOS = 'prisma_workspace_backlog_filtros_abertos';
 
-const PlanningGrid = styled.div<{ $amplo: boolean }>`
-  display: grid;
-  grid-template-columns: ${({ $amplo }) => $amplo ? 'minmax(0, 1fr)' : 'minmax(620px, 1.45fr) minmax(450px, 1fr)'};
-  gap: 14px;
-  align-items: start;
-  @media (max-width: 1250px) { grid-template-columns: 1fr; }
-`;
-
-const Panel = styled.section<{ $over?: boolean }>`
+/** Uma lista só, em largura total: as seções dividem o mesmo cartão e o mesmo cabeçalho. */
+const PlanningList = styled.div`
   min-width: 0;
   overflow: hidden;
-  border: 1px solid ${({ $over, theme }) => $over ? theme.color.accentBlue : theme.color.border};
+  border: 1px solid ${({ theme }) => theme.color.border};
   border-radius: ${({ theme }) => theme.radius.lg};
   background: ${({ theme }) => theme.color.surface};
   box-shadow: ${({ theme }) => theme.shadow.sm};
 `;
 
+const Section = styled.section<{ $over?: boolean }>`
+  min-width: 0;
+  box-shadow: ${({ $over, theme }) => $over ? `inset 0 0 0 2px ${theme.color.accentBlue}` : 'none'};
+  & + & { border-top: 1px solid ${({ theme }) => theme.color.border}; }
+`;
+
+const SectionTitle = styled.div`
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+`;
+
 const PanelHeader = styled.header`
   display: flex;
+  flex-wrap: wrap;
   min-height: 58px;
   align-items: center;
   justify-content: space-between;
@@ -294,6 +302,7 @@ const PanelHeader = styled.header`
 
 const HeaderActions = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 `;
@@ -357,7 +366,7 @@ const ColumnLegend = styled.div`
 
 const ItemList = styled.div`
   display: grid;
-  min-height: 250px;
+  min-height: 72px;
   gap: 5px;
   padding: 8px;
   overflow-x: auto;
@@ -409,7 +418,7 @@ const ItemCard = styled.article<{ $dragging: boolean; $depth: number; $orphaned:
   }
   &:hover { border-color: ${({ theme }) => theme.color.neutral[300]}; }
   @media (max-width: 760px) {
-    grid-template-columns: 26px 24px repeat(3, minmax(76px, 1fr)) 34px;
+    grid-template-columns: 26px 24px repeat(3, minmax(0, 1fr)) 34px;
     width: ${({ $depth }) => `calc(100% - ${$depth * 22}px)`};
     margin-left: ${({ $depth }) => $depth * 22}px;
     > .item-kind { display: none; }
@@ -534,9 +543,9 @@ const OpenButton = styled.button`
 
 const Empty = styled.div`
   display: grid;
-  min-height: 210px;
+  min-height: 72px;
   place-items: center;
-  padding: 24px;
+  padding: 16px;
   color: ${({ theme }) => theme.color.textMuted};
   font-size: 13.5px;
   line-height: 1.6;
@@ -745,7 +754,16 @@ function SortableWorkItem({
   );
 }
 
-interface DroppablePanelProps {
+/**
+ * Com as seções empilhadas, o alvo é o que está sob o ponteiro. Fora de qualquer alvo, ou
+ * pelo teclado (sem ponteiro), vale o mais próximo.
+ */
+const detectarAlvo: CollisionDetection = (args) => {
+  const sobPonteiro = pointerWithin(args);
+  return sobPonteiro.length > 0 ? sobPonteiro : closestCenter(args);
+};
+
+interface BacklogSectionProps {
   id: string;
   title: string;
   subtitle: string;
@@ -756,6 +774,8 @@ interface DroppablePanelProps {
   selectedIds: Set<string>;
   savingIds: Set<string>;
   headerAction?: React.ReactNode;
+  /** Seção que recolhe: continua recebendo itens arrastados enquanto está fechada. */
+  collapse?: { collapsed: boolean; label: string; onToggle: () => void };
   emptyText: string;
   hierarchy?: boolean;
   onToggle: (itemId: string) => void;
@@ -770,7 +790,7 @@ interface DroppablePanelProps {
   methodStatuses?: ReadonlyMap<string, MethodItemStatus>;
 }
 
-function DroppablePanel({
+function BacklogSection({
   id,
   title,
   subtitle,
@@ -781,6 +801,7 @@ function DroppablePanel({
   selectedIds,
   savingIds,
   headerAction,
+  collapse,
   emptyText,
   hierarchy,
   onToggle,
@@ -792,23 +813,35 @@ function DroppablePanel({
   matchedIds,
   showPoints,
   methodStatuses,
-}: DroppablePanelProps) {
+}: BacklogSectionProps) {
   const { isOver, setNodeRef } = useDroppable({ id });
   const allSelected = items.length > 0 && items.every((item) => selectedIds.has(item.id));
 
   return (
-    <Panel $over={isOver}>
+    <Section ref={setNodeRef} $over={isOver} aria-label={title}>
       <PanelHeader>
-        <div><h3>{title}</h3><p>{subtitle}</p></div>
+        <SectionTitle>
+          {collapse && (
+            <OpenButton
+              type="button"
+              aria-expanded={!collapse.collapsed}
+              aria-label={collapse.label}
+              title={collapse.label}
+              onClick={collapse.onToggle}
+            >
+              {collapse.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+            </OpenButton>
+          )}
+          <div><h3>{title}</h3><p>{subtitle}</p></div>
+        </SectionTitle>
         <HeaderActions>
           <SelectAll><input type="checkbox" checked={allSelected} disabled={items.length === 0} onChange={() => onToggleAll(items.map((item) => item.id))} />Todos</SelectAll>
           {headerAction}
           <Count>{items.length}</Count>
         </HeaderActions>
       </PanelHeader>
-      <ColumnLegend><span /><span /><span>Tipo</span><span>Item</span><span>Prioridade</span><span>{showPoints?'Pontos':''}</span><span>Épico</span><span>Relações</span></ColumnLegend>
-      <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
-        <ItemList ref={setNodeRef} role={hierarchy && groupBy === 'none' ? 'tree' : undefined} data-testid={`${id}-panel`}>
+      {!collapse?.collapsed && <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+        <ItemList role={hierarchy && groupBy === 'none' ? 'tree' : undefined} data-testid={`${id}-panel`}>
           {items.length === 0 ? <Empty>{emptyText}</Empty> : items.map((item, index) => {
             const group = getBacklogGroupLabel(item, allItems, groupBy);
             const previousGroup = index > 0 ? getBacklogGroupLabel(items[index - 1], allItems, groupBy) : undefined;
@@ -843,8 +876,8 @@ function DroppablePanel({
             );
           })}
         </ItemList>
-      </SortableContext>
-    </Panel>
+      </SortableContext>}
+    </Section>
   );
 }
 
@@ -872,11 +905,8 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
   const searchField = useUrlDraft(filters.search, commitSearch);
   const clearFilters = () => { searchField.replace(''); setFilters(defaultBacklogFilters); setGroupBy('none'); };
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
-  // Visao ampla do backlog, pedido dos devs: da a largura inteira a lista e esconde o
-  // painel da sprint. Planejar continua possivel sem arrastar — selecionar itens abre a
-  // barra em massa, que tem o proprio seletor de sprint e o "Mover para sprint".
-  const [backlogAmplo, setBacklogAmplo] = useState(() => {
-    try { return localStorage.getItem(CHAVE_BACKLOG_AMPLO) === 'true'; } catch { return false; }
+  const [sprintRecolhida, setSprintRecolhida] = useState(() => {
+    try { return localStorage.getItem(CHAVE_SPRINT_RECOLHIDA) === 'true'; } catch { return false; }
   });
   const [filtrosAbertos, setFiltrosAbertos] = useState(() => {
     try { return localStorage.getItem(CHAVE_FILTROS_ABERTOS) === 'true'; } catch { return false; }
@@ -892,6 +922,8 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
   const backlogQuery = useQuery<BacklogItem[]>({
     queryKey: ['project-backlog', project.id, filters.includeArchived],
     retry: false,
+    // Mover o card no Kanban pode colocá-lo na sprint: voltar ao backlog sempre relê.
+    refetchOnMount: 'always',
     queryFn: async () => {
       try { return await api.getProjectBacklog(project.id, filters.includeArchived); }
       catch { return previewMode ? previewBacklog : []; }
@@ -908,11 +940,13 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
   });
 
   useEffect(() => { if (backlogQuery.data) setItems(backlogQuery.data); }, [backlogQuery.data]);
-  const selectedSprintId = sprintQuery.data?.some(sprint => sprint.id === requestedSprintId)
+  // Sprint encerrada não recebe itens (sprints.md, regra 11): só as abertas entram no planejamento.
+  const openSprints = useMemo(() => (sprintQuery.data ?? []).filter((sprint) => sprint.status < 3), [sprintQuery.data]);
+  const selectedSprintId = openSprints.some(sprint => sprint.id === requestedSprintId)
     ? requestedSprintId
-    : sprintQuery.data?.find(sprint => sprint.status === 2)?.id ?? sprintQuery.data?.[0]?.id ?? '';
+    : openSprints.find(sprint => sprint.status === 2)?.id ?? openSprints[0]?.id ?? '';
 
-  const selectedSprint = sprintQuery.data?.find((sprint) => sprint.id === selectedSprintId);
+  const selectedSprint = openSprints.find((sprint) => sprint.id === selectedSprintId);
   const epics = useMemo(() => items.filter((item) => item.kind === 1).sort((left, right) => left.rank - right.rank), [items]);
   const boards = useMemo(() => Array.from(new Map(items.map((item) => [item.boardId, item.boardName])).entries()), [items]);
   const filteredItems = useMemo(() => filterBacklogItems(items, filters), [items, filters]);
@@ -932,7 +966,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
     [contextualItems],
   );
   const contextualSprintItems = useMemo(
-    () => contextualItems.filter(item => item.sprintId === selectedSprintId),
+    () => contextualItems.filter(item => selectedSprintId !== '' && item.sprintId === selectedSprintId),
     [contextualItems, selectedSprintId],
   );
   const backlogHierarchy = useMemo(
@@ -1119,8 +1153,8 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
   };
 
   useEffect(() => {
-    try { localStorage.setItem(CHAVE_BACKLOG_AMPLO, String(backlogAmplo)); } catch { /* preferencia e conveniencia */ }
-  }, [backlogAmplo]);
+    try { localStorage.setItem(CHAVE_SPRINT_RECOLHIDA, String(sprintRecolhida)); } catch { /* preferencia e conveniencia */ }
+  }, [sprintRecolhida]);
 
   useEffect(() => {
     try { localStorage.setItem(CHAVE_FILTROS_ABERTOS, String(filtrosAbertos)); } catch { /* idem */ }
@@ -1150,17 +1184,6 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
         <div><h2>Planejamento do backlog</h2><p>{backlogItems.length} itens visíveis{showPoints?` · ${backlogPoints} pontos não planejados`:''}</p></div>
         <ToolbarActions>
           <SearchBox><Search size={14} /><input aria-label="Pesquisar backlog" placeholder="Número, título, quadro ou solicitante" value={searchField.value} onChange={(event) => searchField.change(event.target.value)} onBlur={searchField.flush} /></SearchBox>
-          <Button
-            $secondary
-            aria-pressed={backlogAmplo}
-            onClick={() => setBacklogAmplo((atual) => !atual)}
-            title={backlogAmplo
-              ? 'Mostra o painel da sprint ao lado do backlog'
-              : 'Dá ao backlog a largura inteira e esconde o painel da sprint'}
-          >
-            {backlogAmplo ? <Columns2 size={14} /> : <Maximize2 size={14} />}
-            {backlogAmplo ? 'Ver sprint ao lado' : 'Ampliar backlog'}
-          </Button>
           <Button onClick={() => setShowQuickAdd((current) => !current)}><Plus size={14} />Novo item</Button>
         </ToolbarActions>
       </Toolbar>
@@ -1211,7 +1234,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
         <BulkBar>
           <strong>{selectedIds.size} item(ns) selecionado(s)</strong>
           <select aria-label="Sprint para ação em massa" value={selectedSprintId} onChange={(event) => setSelectedSprintId(event.target.value)}>
-            {(sprintQuery.data ?? []).filter((sprint) => sprint.status < 3).map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+            {openSprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
           </select>
           <Button as={ActionButton} loadingLabel="Movendo para a sprint" onClick={() => planItems(selectedItems.map((item) => item.id), selectedSprintId)} disabled={!selectedSprintId}>Mover para sprint</Button>
           <Button as={ActionButton} $secondary loadingLabel="Retornando ao backlog" onClick={() => planItems(selectedItems.map((item) => item.id), null)}>Retornar ao backlog</Button>
@@ -1224,9 +1247,46 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
         <ErrorBanner role="alert"><AlertCircle size={15} />{backlogHierarchy.errors[0]}</ErrorBanner>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <PlanningGrid $amplo={backlogAmplo}>
-          <DroppablePanel
+      <DndContext sensors={sensors} collisionDetection={detectarAlvo} onDragEnd={handleDragEnd}>
+        <PlanningList>
+          <ColumnLegend><span /><span /><span>Tipo</span><span>Item</span><span>Prioridade</span><span>{showPoints?'Pontos':''}</span><span>Épico</span><span>Relações</span></ColumnLegend>
+          <BacklogSection
+            id="sprint-drop"
+            title={selectedSprint?.name ?? 'Sprint'}
+            subtitle={selectedSprint ? selectedSprint.goal || 'Sprint em planejamento' : 'Nenhuma sprint planejada ou ativa'}
+            items={sprintItems}
+            allItems={items}
+            epics={epics}
+            groupBy={groupBy}
+            selectedIds={selectedIds}
+            savingIds={savingIds}
+            emptyText={selectedSprint
+              ? 'Arraste ou selecione itens do backlog para planejar esta sprint.'
+              : 'Crie uma sprint na aba Sprints para planejar os itens do backlog.'}
+            onToggle={toggleItem}
+            onToggleAll={toggleAll}
+            onOpen={openItem}
+            onCommit={commitItem}
+            collapsedIds={new Set<string>()}
+            onToggleCollapsed={toggleCollapsed}
+            matchedIds={matchedIds}
+            showPoints={showPoints}
+            methodStatuses={methodStatuses}
+            collapse={{
+              collapsed: sprintRecolhida,
+              label: sprintRecolhida ? 'Expandir sprint' : 'Recolher sprint',
+              onToggle: () => setSprintRecolhida((atual) => !atual),
+            }}
+            headerAction={openSprints.length > 0 && (
+              <SprintSelect>
+                <select aria-label="Sprint de planejamento" value={selectedSprintId} onChange={(event) => setSelectedSprintId(event.target.value)}>
+                  {openSprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+                </select>
+                <ChevronDown size={12} />
+              </SprintSelect>
+            )}
+          />
+          <BacklogSection
             id="backlog-drop"
             title="Product backlog"
             subtitle={groupBy === 'none' ? 'Arraste para priorizar ou planejar na sprint' : 'Agrupado; desative o agrupamento para priorizar'}
@@ -1248,36 +1308,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
             showPoints={showPoints}
             methodStatuses={methodStatuses}
           />
-          {!backlogAmplo && <DroppablePanel
-            id="sprint-drop"
-            title={selectedSprint?.name ?? 'Sprint'}
-            subtitle={selectedSprint?.goal || 'Selecione uma sprint para planejar'}
-            items={sprintItems}
-            allItems={items}
-            epics={epics}
-            groupBy={groupBy}
-            selectedIds={selectedIds}
-            savingIds={savingIds}
-            emptyText="Arraste ou selecione itens do backlog para planejar esta sprint."
-            onToggle={toggleItem}
-            onToggleAll={toggleAll}
-            onOpen={openItem}
-            onCommit={commitItem}
-            collapsedIds={new Set<string>()}
-            onToggleCollapsed={toggleCollapsed}
-            matchedIds={matchedIds}
-            showPoints={showPoints}
-            methodStatuses={methodStatuses}
-            headerAction={(
-              <SprintSelect>
-                <select aria-label="Sprint de planejamento" value={selectedSprintId} onChange={(event) => setSelectedSprintId(event.target.value)}>
-                  {(sprintQuery.data ?? []).filter((sprint) => sprint.status < 3).map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-                </select>
-                <ChevronDown size={12} />
-              </SprintSelect>
-            )}
-          />}
-        </PlanningGrid>
+        </PlanningList>
       </DndContext>
 
       {backlogQuery.isLoading && <Empty><ChevronsUpDown size={20} />Carregando backlog...</Empty>}

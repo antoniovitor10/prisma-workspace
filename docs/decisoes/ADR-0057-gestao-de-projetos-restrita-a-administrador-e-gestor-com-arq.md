@@ -26,3 +26,5 @@ substitui: ""
   quais elas estavam. A restauração por Administrador ou Gestor reativa somente recursos arquivados pela mesma
   operação e preserva os que já estavam arquivados. Projeto não possui lixeira nem exclusão permanente; seu ciclo
   de retirada e retorno é exclusivamente arquivar/restaurar. (2026-08-24)
+
+> Detalhada pela ADR-0108 (2026-11-30): horas e relatórios também deixam de mostrar projeto arquivado.

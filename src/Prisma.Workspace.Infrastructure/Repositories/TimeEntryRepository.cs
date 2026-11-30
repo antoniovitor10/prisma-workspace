@@ -82,7 +82,7 @@ public class TimeEntryRepository : ITimeEntryRepository
     {
         var entries = await _context.TimeEntries
             .AsNoTracking()
-            .Where(t => t.UserId == userId)
+            .Where(t => t.UserId == userId && !t.WorkItem.Board.Project.IsArchived)
             .ToListAsync(cancellationToken);
 
         return SumDurations(entries);
@@ -108,7 +108,8 @@ public class TimeEntryRepository : ITimeEntryRepository
     {
         return await _context.TimeEntries
             .AsNoTracking()
-            .Where(t => t.UserId == userId && t.StartedAt < toExclusive && (t.EndedAt == null || t.EndedAt > fromInclusive))
+            .Where(t => t.UserId == userId && t.StartedAt < toExclusive && (t.EndedAt == null || t.EndedAt > fromInclusive)
+                && !t.WorkItem.Board.Project.IsArchived)
             .ToListAsync(cancellationToken);
     }
 
@@ -121,7 +122,8 @@ public class TimeEntryRepository : ITimeEntryRepository
         return await _context.TimeEntries
             .AsNoTracking()
             .Include(t => t.WorkItem)
-            .Where(t => t.UserId == userId && t.StartedAt < toExclusive && (t.EndedAt == null || t.EndedAt > fromInclusive))
+            .Where(t => t.UserId == userId && t.StartedAt < toExclusive && (t.EndedAt == null || t.EndedAt > fromInclusive)
+                && !t.WorkItem.Board.Project.IsArchived)
             .ToListAsync(cancellationToken);
     }
 
@@ -133,7 +135,8 @@ public class TimeEntryRepository : ITimeEntryRepository
     {
         return await _context.TimeEntries
             .AsNoTracking()
-            .Where(t => userIds.Contains(t.UserId) && t.StartedAt >= fromInclusive && t.StartedAt < toExclusive)
+            .Where(t => userIds.Contains(t.UserId) && t.StartedAt >= fromInclusive && t.StartedAt < toExclusive
+                && !t.WorkItem.Board.Project.IsArchived)
             .ToListAsync(cancellationToken);
     }
 

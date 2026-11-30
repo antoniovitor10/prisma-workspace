@@ -471,6 +471,7 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
   });
   const backlogQuery = useQuery<BacklogItem[]>({
     queryKey: ['project-backlog', project.id],
+    refetchOnMount: 'always',
     retry: false,
     queryFn: async () => {
       try { return await api.getProjectBacklog(project.id); }
