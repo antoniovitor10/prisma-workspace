@@ -65,6 +65,7 @@ const Row = styled.div`display:grid; grid-template-columns:minmax(0,1fr) auto; g
 const Chips = styled.div`display:flex;flex-wrap:wrap;gap:7px;padding:16px;`;
 const Chip = styled.button<{ $on?: boolean; $color?: string }>`padding:5px 9px;border:1px solid ${({$color,theme})=>$color||theme.color.border};border-radius:999px;background:${({$on,$color})=>$on?($color||'#2563EB'):'transparent'};color:${({$on,$color,theme})=>$on?'white':($color||theme.color.textMuted)};font-size:13px;font-weight:750;`;
 const InlineForm = styled.form`display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;border-top:1px solid ${({theme})=>theme.color.border};input,select{min-height:34px;padding:0 9px;border:1px solid ${({theme})=>theme.color.border};border-radius:${({theme})=>theme.radius.md};font-size:13px;}input{flex:1;min-width:160px;}input[type="checkbox"]{flex:0 0 16px;min-width:16px;max-width:16px;min-height:16px;width:16px;height:16px;padding:0;border:0;}`;
+const SectionBody = styled.div`display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:17px;p{flex:1 1 320px;margin:0;color:${({theme})=>theme.color.textMuted};font-size:13.5px;line-height:1.5;}`;
 const Empty = styled.p`padding:18px;color:${({theme})=>theme.color.textMuted};font-size:13px;text-align:center;`;
 const CheckboxLabel = styled.label`display:flex;align-items:center;gap:6px;line-height:1.2;white-space:nowrap;color:${({theme})=>theme.color.textMuted};font-size:13px;font-weight:800;input{width:16px;height:16px;margin:0;flex:0 0 auto;accent-color:${({theme})=>theme.color.brand};};`;
 const History = styled.div`display:grid;max-height:330px;overflow:auto;`;
@@ -244,7 +245,7 @@ export function ProjectSettings() {
     </>}
 
     {secao==='fluxo'&&<>
-    <Section><h2>Colunas dos quadros</h2><p>Cada quadro possui suas próprias colunas. Abra o Kanban para criar, editar, ordenar ou excluir uma coluna.</p><Link to={`/projects/${project.id}/boards`}>Configurar colunas no Kanban</Link></Section>
+    <Wide><header><Route size={16}/><h2>Colunas dos quadros</h2></header><SectionBody><p>Cada quadro possui suas próprias colunas. Abra o Kanban para criar, editar, ordenar ou excluir uma coluna.</p><Button as={Link} $secondary to={`/projects/${project.id}/boards`}>Configurar colunas no Kanban</Button></SectionBody></Wide>
     </>}
 
     {secao==='portal'&&<>

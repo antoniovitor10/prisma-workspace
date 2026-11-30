@@ -187,7 +187,7 @@ public class WorkItemRepository : IWorkItemRepository
             .Include(w => w.Stage)
             .Include(w => w.Assignees)
             .Include(w => w.TimeEntries)
-            .Where(w => !w.IsArchived
+            .Where(w => !w.IsArchived && !w.Board.Project.IsArchived
                 && (w.ResponsibleId == userId || w.Assignees.Any(a => a.UserId == userId)))
             .Where(WorkItemBoardVisibility.IsBoardCardExpression)
             .ToListAsync(cancellationToken);

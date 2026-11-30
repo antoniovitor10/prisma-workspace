@@ -101,7 +101,7 @@ public sealed class NotificationReminderWorker : BackgroundService
         var tasks = await db.WorkItems.IgnoreQueryFilters().AsNoTracking()
             .Include(x => x.Assignees)
             .Include(x => x.Board).ThenInclude(x => x.Project)
-            .Where(x => !x.IsArchived && !x.CompletedAt.HasValue && x.DueDate.HasValue
+            .Where(x => !x.IsArchived && !x.Board.Project.IsArchived && !x.CompletedAt.HasValue && x.DueDate.HasValue
                 && x.DueDate <= tomorrow)
             .OrderBy(x => x.DueDate).Take(500).ToListAsync(cancellationToken);
         var taskMessages = tasks.SelectMany(item =>

@@ -54,6 +54,24 @@ it('resume o tempo por responsavel e deixa cada intervalo no log', async () => {
   expect(log).toHaveAttribute('open');
 });
 
+it('no log, só o dono altera ou exclui o apontamento', async () => {
+  vi.spyOn(api, 'getUserId').mockReturnValue('user-1');
+  vi.spyOn(api, 'getTimeEntriesByWorkItem').mockResolvedValue([
+    { id: 'entry-1', workItemId: 'atual', userId: 'user-1', startedAt: '2026-09-22T10:00:00Z', endedAt: '2026-09-22T11:00:00Z', durationSeconds: 3600 },
+    { id: 'entry-2', workItemId: 'atual', userId: 'user-2', startedAt: '2026-09-22T09:00:00Z', endedAt: '2026-09-22T11:00:00Z', durationSeconds: 7200 },
+  ]);
+  vi.spyOn(api, 'getAssignableUsers').mockResolvedValue([]);
+  vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue(null);
+  const remove = vi.spyOn(api, 'deleteTimeEntry').mockResolvedValue(undefined);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}><ThemeProvider theme={theme}><TaskTimePanel workItemId="atual" realizedHours={3}/></ThemeProvider></QueryClientProvider>);
+
+  fireEvent.click(await screen.findByText('Log de apontamentos (2)'));
+  fireEvent.click(screen.getByRole('button', { name: /^Excluir apontamento/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('entry-1'));
+});
+
 it('identifica visualmente o início e o fim do apontamento manual', async () => {
   vi.spyOn(api, 'getTimeEntriesByWorkItem').mockResolvedValue([]);
   vi.spyOn(api, 'getAssignableUsers').mockResolvedValue([]);

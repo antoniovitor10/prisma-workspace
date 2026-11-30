@@ -150,6 +150,14 @@ describe('configurações do projeto por categoria', () => {
     expect(screen.queryByText('Método de trabalho')).not.toBeInTheDocument();
   });
 
+  it('Fluxo de trabalho leva ao Kanban para configurar as colunas', async () => {
+    renderSettings();
+    fireEvent.click(screen.getByRole('button', { name: 'Fluxo de trabalho' }));
+    const link = screen.getByRole('link', { name: 'Configurar colunas no Kanban' });
+    expect(link).toHaveAttribute('href', '/projects/project-1/boards');
+    expect(screen.getByRole('heading', { name: 'Colunas dos quadros' }).closest('header')).not.toBeNull();
+  });
+
   it('não oferece papel ineficaz ao responsável e persiste o papel de membro comum', async () => {
     const setProjectMember=vi.spyOn(api,'setProjectMember').mockResolvedValue(undefined);
     renderSettings('/projects/project-1/settings?secao=pessoas');

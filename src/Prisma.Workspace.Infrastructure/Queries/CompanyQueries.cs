@@ -18,6 +18,7 @@ public class CompanyQueries : ICompanyQueries
     public async Task<IReadOnlyList<ProjectSummaryDto>> GetProjectsAsync(CancellationToken cancellationToken = default)
     {
         var boards = await _context.Boards.AsNoTracking()
+            .Where(b => !b.Project.IsArchived)
             .Select(b => new
             {
                 b.Id,

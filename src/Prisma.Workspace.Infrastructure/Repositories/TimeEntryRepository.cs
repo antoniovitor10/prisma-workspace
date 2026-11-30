@@ -58,6 +58,12 @@ public class TimeEntryRepository : ITimeEntryRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task DeleteAsync(TimeEntry timeEntry, CancellationToken cancellationToken = default)
+    {
+        _context.TimeEntries.Remove(timeEntry);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<int> GetTotalSecondsByWorkItemIdAsync(
         Guid workItemId,
         CancellationToken cancellationToken = default)

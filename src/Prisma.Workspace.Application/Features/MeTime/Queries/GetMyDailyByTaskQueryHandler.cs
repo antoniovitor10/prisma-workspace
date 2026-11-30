@@ -1,5 +1,6 @@
 using Prisma.Workspace.Application.Features.MeTime.Dtos;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Application.Features.TimeEntries;
 using MediatR;
 
 namespace Prisma.Workspace.Application.Features.MeTime.Queries;
@@ -32,7 +33,8 @@ public class GetMyDailyByTaskQueryHandler
                 WorkItemId = g.Key.WorkItemId,
                 Title = g.Key.Title,
                 Seconds = g.Sum(e => Prisma.Workspace.Application.Features.TimeEntries.TimeTrackingDay.SecondsInRange(
-                    e.StartedAt, e.EndedAt ?? now, start, end))
+                    e.StartedAt, e.EndedAt ?? now, start, end)),
+                Entries = g.OrderBy(e => e.StartedAt).Select(e => e.ToDto()).ToList()
             })
             .OrderByDescending(x => x.Seconds)
             .ToList();

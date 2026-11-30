@@ -47,7 +47,7 @@ public class ApprovalRepository : IApprovalRepository
         return await _context.Approvals
             .AsNoTracking()
             .Include(a => a.WorkItem).ThenInclude(w => w.Board)
-            .Where(a => a.ApproverId == approverId)
+            .Where(a => a.ApproverId == approverId && !a.WorkItem.Board.Project.IsArchived)
             .OrderBy(a => a.Status)
             .ThenByDescending(a => a.CreatedAt)
             .Take(limite)

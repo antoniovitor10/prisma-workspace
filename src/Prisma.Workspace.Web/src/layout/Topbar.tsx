@@ -534,6 +534,8 @@ export function Topbar() {
   const stopTimer = useMutation({
     mutationFn: (workItemId: string) => api.stopTimer(workItemId),
     onSuccess: () => queryClient.setQueryData(['active-timer'], null),
+    // As telas com cronômetro próprio (quadro, Meu trabalho) só sabem da parada por este evento.
+    onSettled: () => { window.dispatchEvent(new Event('timer-change')); },
   });
 
   useEffect(() => {

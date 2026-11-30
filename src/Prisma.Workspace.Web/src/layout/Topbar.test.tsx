@@ -192,3 +192,15 @@ it('fecha o menu Novo item por Escape e devolve foco ao acionador', async () => 
   expect(screen.queryByRole('menu', { name: 'Selecione o tipo de item' })).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
 });
+
+it('avisa as outras telas quando o cronômetro é parado no topo', async () => {
+  vi.spyOn(api, 'getMyActiveTimer').mockResolvedValue({ id: 't', workItemId: 'item-1', workItemTitle: 'Tarefa', startedAt: '2026-10-08T12:00:00Z' } as never);
+  const stop = vi.spyOn(api, 'stopTimer').mockResolvedValue(undefined);
+  const changed = vi.fn();
+  window.addEventListener('timer-change', changed);
+  renderTopbar();
+  fireEvent.click(await screen.findByTitle('Parar apontamento'));
+  await waitFor(() => expect(stop).toHaveBeenCalledWith('item-1'));
+  await waitFor(() => expect(changed).toHaveBeenCalled());
+  window.removeEventListener('timer-change', changed);
+});
