@@ -191,7 +191,7 @@ public class WorkItemManagementRepository : IWorkItemManagementRepository, IWork
         var numberTerm = separator > 0 ? term[(separator + 1)..] : term;
 
         return await _context.WorkItems.AsNoTracking()
-            .Where(item => !item.IsArchived
+            .Where(item => !item.IsArchived && !item.Board.Project.IsArchived
                 && !deniedProjects.Contains(item.Board.ProjectId)
                 && (item.Title.Contains(term)
                     || (keyTerm == null && item.Number.ToString().Contains(numberTerm))

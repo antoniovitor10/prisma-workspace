@@ -91,9 +91,10 @@ export const MinhasTarefas:React.FC=()=>{
 
   const load=useCallback(async()=>{setLoading(true);setError('');try{const [dashboard,active]=await Promise.all([api.getMyWork(),api.getMyActiveTimer()]);setData(dashboard);setTimer(active);}catch(e){setError((e as Error).message);}finally{setLoading(false);}},[]);
   useEffect(()=>{load();},[load]);
+  useEffect(()=>{const sync=()=>{api.getMyActiveTimer().then(setTimer).catch(()=>undefined);};window.addEventListener('timer-change',sync);window.addEventListener('focus',sync);return()=>{window.removeEventListener('timer-change',sync);window.removeEventListener('focus',sync);};},[]);
   useEffect(()=>{if(!timer){setElapsed(0);return;}const start=new Date(timer.startedAt).getTime();const tick=()=>setElapsed(Math.max(0,Math.floor((Date.now()-start)/1000)));tick();const id=setInterval(tick,1000);return()=>clearInterval(id);},[timer]);
   const tasks=useMemo(()=>data?.tasks.filter(task=>matches(task,filter)&&(!search.trim()||`${task.number} ${task.title} ${task.boardName} ${task.projectKey??''}`.toLowerCase().includes(search.toLowerCase())))??[],[data,filter,search]);
-  const toggleTimer=async(taskId:string)=>{try{if(timer?.workItemId===taskId){await api.stopTimer(taskId);setTimer(null);}else{setTimer(await api.startTimer(taskId));}window.dispatchEvent(new Event('timer-change'));await load();}catch(e){setError((e as Error).message);}};
+  const toggleTimer=async(taskId:string)=>{try{if(timer?.workItemId===taskId){await api.stopTimer(taskId);setTimer(null);}else{setTimer(await api.startTimer(taskId));}window.dispatchEvent(new Event('timer-change'));await load();}catch(e){setError((e as Error).message);window.dispatchEvent(new Event('timer-change'));}};
 
   return <WorkPage><PageHeader><HeaderLead><span className="eyebrow">Central de atenção</span><h1>Meu trabalho</h1><p>Prioridades, prazos e atividades que pedem uma decisão sua agora.</p></HeaderLead><SearchControl><Search size={14}/><input aria-label="Pesquisar meu trabalho" placeholder="Pesquisar tarefa ou projeto" value={search} onChange={e=>setSearch(e.target.value)}/></SearchControl></PageHeader>
     {error&&<ErrorBox role="alert">{error}</ErrorBox>}

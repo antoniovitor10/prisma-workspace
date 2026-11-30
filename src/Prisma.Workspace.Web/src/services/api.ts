@@ -1006,6 +1006,14 @@ export const api = {
     });
   },
 
+  async updateTimeEntry(id: string, data: { startedAt: string; endedAt: string; note?: string }) {
+    return this.request(`/api/TimeEntries/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  },
+
+  async deleteTimeEntry(id: string) {
+    return this.request(`/api/TimeEntries/${id}`, { method: 'DELETE' });
+  },
+
   async getWorkItemTimeTotal(workItemId: string) {
     return this.request(`/api/TimeEntries/work-item/${workItemId}/total`);
   },

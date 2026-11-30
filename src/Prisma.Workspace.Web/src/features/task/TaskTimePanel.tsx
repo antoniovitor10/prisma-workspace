@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { ActionButton } from '../../components/ActionButton';
 import { api } from '../../services/api';
 import { userDisplayLabel } from '../../utils/userDisplayName';
+import { TimeEntryRow } from './TimeEntryRow';
 
 interface TimeEntry {
   id: string;
@@ -26,7 +27,6 @@ const PeopleSummary = styled.section`display:grid;gap:8px;padding:14px 16px;bord
 const PersonRow = styled.article`display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 12px;border:1px solid ${({theme})=>theme.color.border};border-radius:${({theme})=>theme.radius.md};background:${({theme})=>theme.color.surfaceSubtle};strong{font-size:13px}p{margin:3px 0 0;color:${({theme})=>theme.color.textMuted};font-size:12px}.total{align-self:center;color:${({theme})=>theme.color.text};font-size:13px;white-space:nowrap}`;
 const Log = styled.details`border-bottom:1px solid ${({theme})=>theme.color.border};>summary{display:flex;align-items:center;gap:7px;padding:12px 16px;color:${({theme})=>theme.color.textMuted};font-size:13px;font-weight:800;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:'+';margin-left:auto;font-size:16px} &[open]>summary::after{content:'−'}`;
 const History = styled.div`display:grid;max-height:240px;overflow:auto;`;
-const Row = styled.article`display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 16px;border-bottom:1px solid ${({theme})=>theme.color.neutral[100]};strong{display:block;font-size:13px}p,small{margin:2px 0 0;color:${({theme})=>theme.color.textMuted};font-size:12px}`;
 const Empty = styled.p`padding:16px;text-align:center;color:${({theme})=>theme.color.textMuted};font-size:13px;`;
 const Error = styled.p`padding:8px 16px;color:${({theme})=>theme.color.danger};font-size:13px;`;
 const TimerStatus = styled.p<{ $active?: boolean }>`margin:0;padding:8px 16px;border-bottom:1px solid ${({theme})=>theme.color.border};background:${({theme,$active})=>$active?`color-mix(in srgb, ${theme.color.success} 9%, ${theme.color.surface})`:theme.color.neutral[50]};color:${({theme})=>theme.color.text};font-size:12.5px;line-height:1.45;`;
@@ -47,7 +47,7 @@ export function TaskTimePanel({workItemId,realizedHours}:{workItemId:string;real
     client.invalidateQueries({queryKey:['active-timer']}),
     client.invalidateQueries({queryKey:['work-item']})
   ]);};
-  const toggle=useMutation({mutationFn:()=>running.data?.workItemId===workItemId?api.stopTimer(workItemId):api.startTimer(workItemId),onSuccess:refresh});
+  const toggle=useMutation({mutationFn:()=>running.data?.workItemId===workItemId?api.stopTimer(workItemId):api.startTimer(workItemId),onSettled:refresh});
   const add=useMutation({mutationFn:()=>api.createManualTimeEntry({workItemId,startedAt:new Date(manual.startedAt).toISOString(),endedAt:new Date(manual.endedAt).toISOString(),note:manual.note||undefined}),onSuccess:async()=>{setManual({...defaults,note:''});await refresh();}});
   const currentHere=running.data?.workItemId===workItemId;
   const anotherRunning=Boolean(running.data&&!currentHere);
@@ -86,7 +86,7 @@ export function TaskTimePanel({workItemId,realizedHours}:{workItemId:string;real
       {timeByUser.map(person=><PersonRow key={person.userId}><div><strong>{person.name}</strong><p>Início: {formatDateTime(person.startedAt)} · {person.running?'Em andamento':`Fim: ${formatDateTime(person.endedAt!)}`}</p></div><strong className="total">{formatSeconds(person.totalSeconds)}</strong></PersonRow>)}
       {!entries.isLoading&&timeByUser.length===0&&<Empty>Nenhum apontamento registrado.</Empty>}
     </PeopleSummary>
-    <Log><summary><FileClock size={14}/>Log de apontamentos ({entries.data?.length??0})</summary><History>{entries.data?.map(entry=><Row key={entry.id}><div><strong>{names.get(entry.userId)??entry.userId}</strong><p>{formatDateTime(entry.startedAt)} — {entry.endedAt?formatDateTime(entry.endedAt):'em andamento'}</p>{entry.note&&<small>{entry.note}</small>}</div><strong>{formatSeconds(entry.durationSeconds??0)}</strong></Row>)}{!entries.isLoading&&!entries.data?.length&&<Empty>Nenhum apontamento registrado.</Empty>}</History></Log>
+    <Log><summary><FileClock size={14}/>Log de apontamentos ({entries.data?.length??0})</summary><History>{entries.data?.map(entry=><TimeEntryRow key={entry.id} entry={entry} author={names.get(entry.userId)??entry.userId} own={entry.userId===api.getUserId()} onChanged={refresh}/>)}{!entries.isLoading&&!entries.data?.length&&<Empty>Nenhum apontamento registrado.</Empty>}</History></Log>
   </div>;
 }
 

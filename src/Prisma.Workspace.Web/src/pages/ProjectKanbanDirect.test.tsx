@@ -284,6 +284,72 @@ describe('Kanban do projeto abre direto', () => {
 
     await waitFor(() => expect(startTimer).toHaveBeenCalledWith('item-1'));
   });
+
+  it('para de contar no card quando o cronômetro é parado fora do quadro', async () => {
+    const running = vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue({
+      id: 'timer-1', workItemId: 'item-1', startedAt: '2026-09-22T10:00:00Z',
+    } as never);
+    await renderRota('/boards/board-1');
+    await screen.findByRole('button', { name: 'Parar cronômetro da tarefa' });
+
+    running.mockResolvedValue(null);
+    await act(async () => { window.dispatchEvent(new Event('timer-change')); });
+    expect(await screen.findByRole('button', { name: 'Iniciar cronômetro da tarefa' })).toBeInTheDocument();
+  });
+
+  it('ao voltar para a aba, relê o cronômetro parado em outra aba', async () => {
+    const running = vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue({
+      id: 'timer-1', workItemId: 'item-1', startedAt: '2026-09-22T10:00:00Z',
+    } as never);
+    await renderRota('/boards/board-1');
+    await screen.findByRole('button', { name: 'Parar cronômetro da tarefa' });
+
+    running.mockResolvedValue(null);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByRole('button', { name: 'Iniciar cronômetro da tarefa' })).toBeInTheDocument();
+  });
+
+  it('parar um cronômetro que já estava parado corrige o card sem mostrar erro', async () => {
+    const running = vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue({
+      id: 'timer-1', workItemId: 'item-1', startedAt: '2026-09-22T10:00:00Z',
+    } as never);
+    const alerta = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+    const stop = vi.spyOn(api, 'stopTimer').mockRejectedValue(new Error('Não existe timer em andamento.'));
+    await renderRota('/boards/board-1');
+    const parar = await screen.findByRole('button', { name: 'Parar cronômetro da tarefa' });
+
+    running.mockResolvedValue(null);
+    fireEvent.click(parar);
+    expect(await screen.findByRole('button', { name: 'Iniciar cronômetro da tarefa' })).toBeInTheDocument();
+    expect(stop).toHaveBeenCalledWith('item-1');
+    expect(alerta).not.toHaveBeenCalled();
+  });
+
+  it('diminui as horas do dia em Meu Tempo e recarrega os totais', async () => {
+    const startedAt = new Date('2026-10-16T09:00:00').toISOString();
+    vi.spyOn(api, 'getMyWeeklyTime').mockResolvedValue({
+      weekStart: '2026-10-12', days: [{ date: '2026-10-16', totalSeconds: 21600, totalHours: 6 }],
+    } as never);
+    vi.spyOn(api, 'getJustifications').mockResolvedValue([]);
+    const daily = vi.spyOn(api, 'getDailyByTask').mockResolvedValue([{
+      workItemId: 'item-1', title: 'Estudo', seconds: 21600,
+      entries: [{ id: 'entry-1', startedAt, endedAt: new Date('2026-10-16T15:00:00').toISOString(), durationSeconds: 21600 }],
+    }]);
+    const update = vi.spyOn(api, 'updateTimeEntry').mockResolvedValue(undefined);
+    await renderRota('/boards/board-1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Meu Tempo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajustar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Alterar apontamento/ }));
+    fireEvent.change(screen.getByLabelText('Novo fim'), { target: { value: '2026-10-16T10:00' } });
+    const reads = daily.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('entry-1', {
+      startedAt, endedAt: new Date('2026-10-16T10:00').toISOString(), note: undefined,
+    }));
+    await waitFor(() => expect(daily.mock.calls.length).toBeGreaterThan(reads));
+  });
 });
 
 it.each([1,2,3,4])('mantém estimativa do cartão para valor interno %s',async methodology=>{

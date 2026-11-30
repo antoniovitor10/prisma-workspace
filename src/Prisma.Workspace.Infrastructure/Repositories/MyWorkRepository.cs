@@ -27,7 +27,7 @@ public sealed class MyWorkRepository : IMyWorkRepository
             .Include(x => x.OutgoingLinks).ThenInclude(x => x.TargetWorkItem)
             .Include(x => x.IncomingLinks).ThenInclude(x => x.SourceWorkItem)
             .Where(WorkItemBoardVisibility.IsPersonalListItemExpression)
-            .Where(x => !x.IsArchived
+            .Where(x => !x.IsArchived && !x.Board.Project.IsArchived
                 && (x.ResponsibleId == userId
                     || x.Assignees.Any(a => a.UserId == userId)
                     || x.CreatedBy == userId
@@ -63,7 +63,7 @@ public sealed class MyWorkRepository : IMyWorkRepository
         var mention = string.IsNullOrWhiteSpace(userEmail) ? null : $"@{userEmail}";
         return await _context.Comments.AsNoTracking()
             .Include(x => x.WorkItem).ThenInclude(x => x.Board).ThenInclude(x => x.Project)
-            .Where(x => x.UserId != userId && (
+            .Where(x => x.UserId != userId && !x.WorkItem.Board.Project.IsArchived && (
                 (mention != null && x.Content.Contains(mention))
                 || x.WorkItem.ResponsibleId == userId
                 || x.WorkItem.CreatedBy == userId

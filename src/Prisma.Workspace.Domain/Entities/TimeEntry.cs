@@ -95,6 +95,16 @@ public class TimeEntry
         if (!string.IsNullOrWhiteSpace(note)) Note = note.Trim();
     }
 
+    /// <summary>Corrige o período e a observação de um lançamento já encerrado.</summary>
+    public void Corrigir(DateTimeOffset startedAt, DateTimeOffset endedAt, string? note)
+    {
+        DomainException.Garantir(!EstaAberto, "Pare o cronômetro antes de alterar este lançamento.");
+        DomainException.Garantir(endedAt > startedAt, "O fim deve ser maior que o início.");
+        StartedAt = startedAt;
+        EndedAt = endedAt;
+        Note = Normalizar(note);
+    }
+
     private static string? Normalizar(string? valor) =>
         string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 }

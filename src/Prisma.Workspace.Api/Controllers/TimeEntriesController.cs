@@ -74,6 +74,29 @@ public class TimeEntriesController : ControllerBase
         return CreatedAtAction(nameof(GetByWorkItem), new { workItemId = request.WorkItemId }, dto);
     }
 
+    /// <summary>Corrige um lançamento do próprio usuário.</summary>
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(TimeEntryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromBody] UpdateTimeEntryRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await _mediator.Send(new UpdateTimeEntryCommand(
+            id, UserId, request.StartedAt, request.EndedAt, request.Note), cancellationToken));
+    }
+
+    /// <summary>Exclui um lançamento do próprio usuário.</summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new DeleteTimeEntryCommand(id, UserId), cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("work-item/{workItemId:guid}/total")]
     [ProducesResponseType(typeof(TimeTotalDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetWorkItemTotal(Guid workItemId, CancellationToken cancellationToken)
@@ -120,6 +143,11 @@ public class TimeEntriesController : ControllerBase
 public record StartTimerRequest(Guid WorkItemId, string? Note);
 
 public record StopTimerRequest(Guid? WorkItemId, string? Note);
+
+public record UpdateTimeEntryRequest(
+    DateTimeOffset StartedAt,
+    DateTimeOffset EndedAt,
+    string? Note);
 
 public record CreateManualTimeEntryRequest(
     Guid WorkItemId,

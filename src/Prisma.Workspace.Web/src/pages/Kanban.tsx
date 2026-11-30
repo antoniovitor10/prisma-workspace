@@ -104,6 +104,7 @@ import {
   TempoTodayBadge,
 } from './Kanban.styles';
 import { StageCategory, stageCategoryOptions, type StageCategoryValue } from '../features/workflow/stageCategories';
+import { TimeEntryRow, type TimeEntryRowData } from '../features/task/TimeEntryRow';
 import { ActionButton } from '../components/ActionButton';
 
 
@@ -373,7 +374,7 @@ export const Kanban: React.FC = () => {
   const [adjustMinutes, setAdjustMinutes] = useState<number | undefined>(undefined);
   const [adjustTasks, setAdjustTasks] = useState<{ id: string; title: string; boardName: string }[]>([]);
   const [adjustTab, setAdjustTab] = useState<'tarefas' | 'justificar'>('tarefas');
-  const [dailyByTask, setDailyByTask] = useState<{ workItemId: string; title: string; seconds: number }[]>([]);
+  const [dailyByTask, setDailyByTask] = useState<{ workItemId: string; title: string; seconds: number; entries?: TimeEntryRowData[] }[]>([]);
   const [justifications, setJustifications] = useState<{ id: string; reason: string; hours: number }[]>([]);
   const [justReason, setJustReason] = useState('');
   const [justHours, setJustHours] = useState<number | undefined>(undefined);
@@ -652,6 +653,14 @@ export const Kanban: React.FC = () => {
     }
   }, []);
 
+  const refreshAdjustedTime = async () => {
+    await Promise.all([
+      adjustDay ? loadAdjustData(adjustDay) : undefined,
+      loadWeekly(weeklyTime?.weekStart),
+      selectedBoardId ? loadBoardData(selectedBoardId) : undefined,
+    ]);
+  };
+
   const submitAdjust = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!adjustDay || !adjustTaskId || !adjustMinutes) return;
@@ -681,13 +690,15 @@ export const Kanban: React.FC = () => {
         setRunningItemId(null);
         setRunningStartedAt(null);
         setActiveTime(0);
-        return;
+        return null;
       }
 
       setRunningItemId(running.workItemId);
       setRunningStartedAt(running.startedAt);
+      return running.workItemId;
     } catch (e) {
       console.error(e);
+      return undefined;
     }
   }, []);
 
@@ -701,6 +712,21 @@ export const Kanban: React.FC = () => {
       loadBoardData(selectedBoardId);
     }
   }, [selectedBoardId, modoProjeto, loadBoardData]);
+
+  // O cronômetro também é parado no detalhe da tarefa, no topo e em outra aba: sem isto o card segue contando.
+  useEffect(() => {
+    const sync = async () => {
+      const before = runningItemId;
+      const current = await loadRunningTimer();
+      if (current !== undefined && current !== before && selectedBoardId) await loadBoardData(selectedBoardId);
+    };
+    window.addEventListener('timer-change', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('timer-change', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [loadBoardData, loadRunningTimer, runningItemId, selectedBoardId]);
 
   // Contagem visual baseada no timer persistido.
   useEffect(() => {
@@ -1100,8 +1126,13 @@ export const Kanban: React.FC = () => {
       if (selectedBoardId) {
         await loadBoardData(selectedBoardId);
       }
-    } catch {
-      alert('Erro ao atualizar timer');
+    } catch (e) {
+      const stopping = runningItemId === itemId;
+      const current = await loadRunningTimer();
+      if (selectedBoardId) await loadBoardData(selectedBoardId);
+      // Já estava parado no servidor: a tela acabou de se corrigir, não há erro a mostrar.
+      if (stopping && current !== undefined && current !== itemId) return;
+      alert(e instanceof Error ? e.message : 'Erro ao atualizar timer');
     }
   };
 
@@ -2228,15 +2259,20 @@ export const Kanban: React.FC = () => {
                   <div style={{ marginBottom: 14 }}>
                     <DetailText style={{ fontWeight: 700, marginBottom: 6 }}>Horas neste dia por tarefa</DetailText>
                     {dailyByTask.map(d => (
-                      <div key={d.workItemId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, padding: '4px 0', color: '#334155' }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{d.title}</span>
-                        <strong>{fmtHm(d.seconds)}</strong>
+                      <div key={d.workItemId} style={{ padding: '4px 0' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, color: theme.color.text }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{d.title}</span>
+                          <strong>{fmtHm(d.seconds)}</strong>
+                        </div>
+                        {d.entries?.map(entry => (
+                          <TimeEntryRow key={entry.id} entry={entry} own onChanged={refreshAdjustedTime} />
+                        ))}
                       </div>
                     ))}
                   </div>
                 )}
                 <DetailText style={{ marginBottom: '12px' }}>
-                  Adicione tempo a uma tarefa neste dia (lançamento manual).
+                  Para diminuir ou corrigir, use Alterar ou Excluir no apontamento. Para somar, adicione tempo a uma tarefa neste dia.
                 </DetailText>
                 {adjustTasks.length === 0 ? (
                   <DetailText>Nenhuma tarefa encontrada.</DetailText>
