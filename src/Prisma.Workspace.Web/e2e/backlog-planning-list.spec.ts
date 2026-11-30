@@ -46,7 +46,11 @@ test('Runrun 52371: sprint e Product backlog numa lista única, com arraste entr
       await page.mouse.move(handle.x + handle.width / 2, handle.y - 12, { steps: 4 });
       const target = (await sprintSection.boundingBox())!;
       await page.mouse.move(target.x + target.width / 3, target.y + target.height - 24, { steps: 10 });
+      // A tela move antes de gravar: recarregar só depois da resposta da API.
+      const planned = page.waitForResponse(response => response.request().method() !== 'GET'
+        && response.url().includes(`/api/projects/${f.projectId}/backlog/sprint`));
       await page.mouse.up();
+      expect((await planned).ok()).toBe(true);
 
       await expect(sprintSection.getByRole('textbox', title)).toBeVisible();
       await expect(backlogSection.getByRole('textbox', title)).toHaveCount(0);
