@@ -107,7 +107,7 @@ public sealed partial class GitHubProvider
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.UserAgent.ParseAdd("Prisma-Method-Git/1.0");
-        request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
+        request.Headers.Add("X-GitHub-Api-Version", ApiVersion);
         request.Content = JsonContent.Create(body);
         try
         {

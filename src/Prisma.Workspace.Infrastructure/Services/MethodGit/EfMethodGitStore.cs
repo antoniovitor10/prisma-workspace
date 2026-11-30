@@ -299,6 +299,7 @@ public sealed partial class EfMethodGitStore(AppDbContext db, IOrganizationConte
         {
             null => null,
             "git_rate_limited" => "Limite de consultas do GitHub atingido; a integração aguardará o prazo indicado pelo provedor.",
+            "merge_evidence_incomplete" or "merge_not_visible_yet" => "Um PR foi mergeado, mas o GitHub ainda não informou os dados do merge. Tentando de novo; o card não andou.",
             "merge_waiting_open_pr" => "Há outro PR aberto da mesma task. Aguardando com consultas espaçadas; a promoção para teste permanece pendente.",
             "effective_changes_requested" => "Há alterações solicitadas na revisão vigente do PR. Aguardando com consultas espaçadas.",
             "git_repository_disabled" => "Há um repositório desabilitado. Aguardando a atualização da integração antes de confirmar a visão dos PRs.",
