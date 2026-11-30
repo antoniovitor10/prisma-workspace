@@ -5,7 +5,7 @@ import { BoardFactory, withBoardFactory, type BoardSession } from './boards';
 export type TimeEntry = { id: string; workItemId: string; userId: string; startedAt: string;
   endedAt: string | null; durationSeconds: number | null; note: string | null };
 export type TimeTotal = { totalSeconds: number; totalHours: number };
-export type DayTime = { workItemId: string; title: string; seconds: number };
+export type DayTime = { workItemId: string; title: string; seconds: number; entries: TimeEntry[] };
 export type WeeklyTime = { weekStart: string; days: Array<{ date: string; totalSeconds: number }> };
 export type Justification = { id: string; reason: string; hours: number };
 

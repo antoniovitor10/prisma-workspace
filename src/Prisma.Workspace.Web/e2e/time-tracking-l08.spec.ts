@@ -145,7 +145,32 @@ test('L08 diário mostra horas próprias e justificativa da UI persiste em consu
     const value: Justification = await response.json(); expect(value).toMatchObject({ reason: 'Outro', hours: 2 });
     await expect(modal.getByRole('button', { name: 'Remover justificativa Outro', exact: true })).toBeVisible();
     expect(await f.get<Justification[]>(`/api/me/time/justifications?date=${date}`)).toEqual([value]);
-    expect(await f.get<DayTime[]>(`/api/me/time/daily-by-task?date=${date}`)).toEqual([{ workItemId: task.id, title: task.title, seconds: 180 }]);
+    expect(await f.get<DayTime[]>(`/api/me/time/daily-by-task?date=${date}`)).toEqual([{
+      workItemId: task.id, title: task.title, seconds: 180,
+      entries: [expect.objectContaining({ workItemId: task.id, userId: f.person.id, durationSeconds: 180 })],
+    }]);
+  });
+});
+
+test('L08 diminuir e excluir horas pela UI em Meu Tempo persiste no total da tarefa', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const date = await today(page); const task = await f.task();
+    const entry = await f.manual(task.id, `${date}T09:00:00-03:00`, `${date}T09:03:00-03:00`);
+    const modal = await openDay(page, f, date);
+    await modal.getByRole('button', { name: /^Alterar apontamento/ }).click();
+    const start = await modal.getByLabel('Novo início', { exact: true }).inputValue();
+    await modal.getByLabel('Novo fim', { exact: true }).fill(`${start.slice(0, 14)}01`);
+    const saved = responseTo(page, 'PUT', `/api/TimeEntries/${entry.id}`);
+    await modal.getByRole('button', { name: 'Salvar apontamento', exact: true }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(modal).toContainText('0h01');
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 60 });
+
+    await modal.getByRole('button', { name: /^Excluir apontamento/ }).click();
+    const removed = responseTo(page, 'DELETE', `/api/TimeEntries/${entry.id}`);
+    await modal.getByRole('button', { name: 'Confirmar exclusão', exact: true }).click();
+    expect((await removed).status()).toBe(204);
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 0 });
   });
 });
 

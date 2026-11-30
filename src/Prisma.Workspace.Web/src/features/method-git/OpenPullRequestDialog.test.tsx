@@ -54,7 +54,8 @@ describe('OpenPullRequestDialog (CA-4, CA-6, CA-7, CA-10)', () => {
     show();
     const dialog = await openDialog();
     expect(getDraft).toHaveBeenCalledWith('project-1', 'T-0028');
-    expect(within(dialog).getByLabelText('Título do PR')).toHaveValue('Corrige consulta');
+    // O campo aparece antes de o efeito preencher o rascunho.
+    await waitFor(() => expect(within(dialog).getByLabelText('Título do PR')).toHaveValue('Corrige consulta'));
     expect(within(dialog).getByLabelText('Corpo do PR')).toHaveValue('Resumo do agente');
     expect(within(dialog).getByRole('checkbox', { name: 'Abrir como rascunho' })).not.toBeChecked();
     expect(within(dialog).getByText('main')).toBeInTheDocument();
