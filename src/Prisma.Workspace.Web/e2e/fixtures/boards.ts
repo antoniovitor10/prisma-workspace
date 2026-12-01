@@ -73,9 +73,10 @@ export class BoardFactory {
     return { id, name };
   }
 
-  async viewer(): Promise<BoardSession> { return this.member(10, 1); }
+  /** Membro da organização com Somente leitura neste projeto. */
+  async viewer(): Promise<BoardSession> { return this.member(6, 1); }
 
-  async member(role = 7, projectRole = 2) {
+  async member(role = 6, projectRole = 2) {
     const email = `${this.batch.toLowerCase()}-${randomUUID()}@example.test`;
     const name = this.name('pessoa');
     const invitation = await this.api('/api/organizations/current/invitations', 'POST', { email, role, expiresInDays: 1 });

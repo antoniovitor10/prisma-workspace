@@ -96,7 +96,7 @@ test('membro desativado recebe orientação e não cria outra primeira organiza�
   const password = process.env.E2E_TEST_USER_PASSWORD;
   if (!password) throw new Error('Configure a senha local de teste.');
   const invitation = await request.post(`${apiUrl}/api/organizations/current/invitations`, {
-    headers: adminHeaders, data: { email: `oficina-inactive-${randomUUID()}@example.test`, role: 7, expiresInDays: 1 },
+    headers: adminHeaders, data: { email: `oficina-inactive-${randomUUID()}@example.test`, role: 6, expiresInDays: 1 },
   });
   expect(invitation.status()).toBe(200);
   const completed = await request.post(`${apiUrl}/api/auth/invitation/complete`, { data: {
@@ -109,7 +109,7 @@ test('membro desativado recebe orientação e não cria outra primeira organiza�
   const id: string = claims.sub ?? claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
   expect(id).toEqual(expect.any(String));
   const deactivate = () => request.put(`${apiUrl}/api/organizations/current/members/${id}`, {
-    headers: adminHeaders, data: { role: 7, isActive: false },
+    headers: adminHeaders, data: { role: 6, isActive: false },
   });
   try {
     expect((await deactivate()).status()).toBe(204);
