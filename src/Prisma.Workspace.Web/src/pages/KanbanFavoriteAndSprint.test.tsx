@@ -83,6 +83,33 @@ describe('quadro favorito no Kanban', () => {
   });
 });
 
+describe('Novo Card fixo na coluna', () => {
+  it('fica fora da lista que rola, acima dos cards, e a lista volta ao topo depois de criar', async () => {
+    vi.mocked(api.getWorkItems).mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({
+      id: `item-${index}`, number: index, boardId: 'board-1', stageId: 'stage-1', kind: 5, title: `Card ${index}`, priority: 1,
+      position: index * 100, createdAt: '2026-11-01T10:00:00Z',
+    })));
+    const criar = vi.spyOn(api, 'createWorkItem').mockResolvedValue('item-novo' as never);
+    await renderQuadro();
+    const column = document.querySelector<HTMLElement>('[data-stage-id="stage-1"]')!;
+    const list = column.querySelector<HTMLElement>('[data-card-list]')!;
+    const button = within(column).getByRole('button', { name: 'Novo Card' });
+    expect(await within(list).findByText(/Card 29/)).toBeInTheDocument();
+    expect(list).not.toContainElement(button);
+    expect(button.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Coluna vazia também tem o botão.
+    expect(within(document.querySelector<HTMLElement>('[data-stage-id="stage-2"]')!).getByRole('button', { name: 'Novo Card' })).toBeVisible();
+
+    list.scrollTop = 500;
+    fireEvent.click(button);
+    fireEvent.change(await screen.findByPlaceholderText('Título do Card'), { target: { value: 'Card de cima' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Responsável principal da nova tarefa' }), { target: { value: 'user-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Criar Card' }));
+    await waitFor(() => expect(criar).toHaveBeenCalledWith(expect.objectContaining({ title: 'Card de cima', stageId: 'stage-1', position: -100 })));
+    await waitFor(() => expect(list.scrollTop).toBe(0));
+  });
+});
+
 describe('Meu Tempo no Kanban', () => {
   it('o botão continua abrindo a semana', async () => {
     vi.spyOn(api, 'getMyWeeklyTime').mockResolvedValue({
