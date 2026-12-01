@@ -131,6 +131,7 @@ describe('Meu Tempo no Início', () => {
     }] }]);
     const create = vi.spyOn(api, 'createManualTimeEntry').mockRejectedValue(new Error('Este período se sobrepõe a outro apontamento seu.'));
     renderPanel();
+    await openDays();
     fireEvent.click(await screen.findByRole('button', { name: `Ajustar ${formatDayLabel(yesterday)}: 3h00` }));
     const dialog = within(await screen.findByRole('dialog', { name: `Ajustar: ${formatDayLabel(yesterday)}` }));
     const start = await dialog.findByLabelText('Início (horário de Brasília)');
