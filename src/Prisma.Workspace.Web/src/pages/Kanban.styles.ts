@@ -157,7 +157,14 @@ export const ToolbarButton = styled.button`
   }
 `;
 
+/** Faixa fixa entre o cabeçalho e a lista que rola. */
+export const AddCardSlot = styled.div`
+  flex: 0 0 auto;
+  padding: 10px 12px;
+`;
+
 export const AddCardButton = styled.button`
+  min-height: 40px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -217,6 +224,7 @@ export const Column = styled.div<{ $isDropTarget?: boolean; $isDraggingAny?: boo
 `;
 
 export const ColumnHeader = styled.div`
+  flex: 0 0 auto;
   min-height: 78px;
   padding: 12px 13px;
   border-bottom: 1px solid ${props => props.theme.color.border};
@@ -314,12 +322,14 @@ export const CardCount = styled.span`
 `;
 
 export const CardList = styled.div`
-  padding: 12px;
+  /* 2px no topo: espaço do contorno de seleção e do realce do primeiro card. */
+  padding: 2px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
 `;
 
 export const Card = styled.div<{ $isRunning?: boolean; $isDragging?: boolean; $priority: number; $late?: boolean }>`

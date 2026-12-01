@@ -2,8 +2,8 @@
 titulo: Organização, membros e convites
 resumo: Criar e trocar de organização, convidar pessoas, perfis e as configurações da organização.
 ordem: 1
-atualizado_em: 2026-11-27
-revisar_ate: 2027-05-27
+atualizado_em: 2026-12-01
+revisar_ate: 2027-06-01
 paginas:
   - /home#primeiros-passos
   - /settings#configuracoes-da-organizacao
@@ -26,8 +26,24 @@ A organização é o ambiente isolado da sua equipe: projetos, quadros, equipes 
 
 O Início abre logo depois do login e mostra, sem nenhum clique:
 
-- **Meu Tempo**: horas de hoje e da semana, a meta diária e o cronômetro em andamento. Clique num dia para ajustar as horas dele ou em **Ver semana** para navegar entre as semanas. Em qualquer tela, o menu da conta também abre **Meu Tempo**.
-- **Quadro favorito**: as colunas e os cards do quadro marcado com a estrela. Clique num card para ver o detalhe ou em **Abrir quadro** para ir ao quadro completo. Sem favorito, aparece o quadro que você mais abre. O favorito é um por pessoa e por organização e fica guardado neste navegador.
+- **Meu Tempo**: numa linha, as horas de hoje em relação à meta, as da semana e o cronômetro em andamento, com **Parar**. O botão **Dias** abre os sete dias da semana: clique num deles para ajustar as horas. **Ver semana** navega entre as semanas. Em qualquer tela, o menu da conta também abre **Meu Tempo**.
+- **Seu quadro**: as colunas e os cards de um quadro. Clique num card para ver o detalhe ou em **Abrir quadro** para ir ao quadro completo.
+- **Resumo**, **Sua prioridade agora**, **Projetos recentes** e **Acesso rápido**.
+
+### Trocar o quadro do Início {#trocar-quadro-do-inicio}
+
+As abas no topo de **Seu quadro** trocam o quadro com um clique: primeiro o favorito (com a estrela), depois os que você mais abre. **Outros quadros** mostra todos, separados por projeto e com busca. Trocar a visão não muda o favorito, e o Início lembra o último quadro que você deixou aberto.
+
+A estrela marca como favorito o quadro que está na tela. O favorito é um por pessoa e por organização. Sem favorito, aparece o quadro que você mais abre.
+
+### Personalizar o painel {#personalizar-painel}
+
+1. Clique em **Personalizar painel**, ao lado da saudação.
+2. Marque ou desmarque cada bloco para mostrar ou esconder.
+3. Use as setas **Subir** e **Descer** para mudar a ordem.
+4. Clique em **Concluir**. **Restaurar padrão** volta ao painel original.
+
+As escolhas do Início e o favorito ficam guardados neste navegador: em outro aparelho, escolha de novo.
 
 ## Criar a primeira organização {#criar-organizacao}
 
