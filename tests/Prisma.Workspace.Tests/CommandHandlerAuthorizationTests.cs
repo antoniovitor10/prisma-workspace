@@ -24,6 +24,7 @@ public class CommandHandlerAuthorizationTests
         ["UploadExternalRequestAttachmentCommand"] = "portal público: protocolo e chave",
         // Antes de existir perfil na organização.
         ["RegisterUserCommand"] = "cadastro",
+        ["ResendEmailConfirmationCommand"] = "confirmação de e-mail antes do login; resposta neutra e limite de requisições",
         ["CompleteInstallationSetupCommand"] = "instalação de uso único",
         ["CompleteInvitationCommand"] = "aceite de convite: código e e-mail",
         ["AcceptOrganizationInvitationCommand"] = "aceite de convite: código e e-mail",
