@@ -166,6 +166,15 @@ test.describe('portal externo e solicitações (pós-SLA)', () => {
     await page.getByRole('button', { name: 'Aceitar' }).click();
     await expect(page.getByText(/Aceita/i).first()).toBeVisible({ timeout: 10_000 });
 
+    // Sem escolher coluna, a tela manda a primeira do quadro; antes a API recusava sempre.
+    const [related] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST'
+        && response.url().includes(`/external-requests/${protocol}/triage`)),
+      page.getByRole('button', { name: 'Relacionar ao projeto', exact: true }).click(),
+    ]);
+    expect(related.ok(), await related.text()).toBeTruthy();
+    await expect(page.getByText('Triagem · Encaminhada')).toBeVisible({ timeout: 10_000 });
+
     const replyText = `Resposta interna E2E ${Date.now()}`;
     await page.getByPlaceholder(/resposta ficará visível/i).fill(replyText);
     // O texto também existe no textarea antes de salvar; aguardar só sua presença

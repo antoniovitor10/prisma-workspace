@@ -594,7 +594,8 @@ export const Kanban: React.FC = () => {
     api.getProjectSprints(projectId)
       .then((items: SprintOptionDto[]) => setBoardSprints(items.filter(item => item.status === 1 || item.status === 2)))
       .catch(() => setBoardSprints([]));
-    api.getAssignableUsers(projectId).then(setAssignableUsers).catch(() => setAssignableUsers([]));
+    // Na criação, quem não pode atribuir recebe só a si mesmo e consegue assumir o próprio card.
+    api.getAssignableUsers(projectId, true).then(setAssignableUsers).catch(() => setAssignableUsers([]));
   }, [selectedBoardId, boards, modoProjeto, urlProjectId]);
 
 

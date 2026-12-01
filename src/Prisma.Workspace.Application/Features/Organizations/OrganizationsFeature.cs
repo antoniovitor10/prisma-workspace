@@ -240,6 +240,44 @@ public class GetOrganizationMembersQueryHandler : IRequestHandler<GetOrganizatio
     }
 }
 
+/// <summary>
+/// Ninguém concede autoridade que não possui (D55): só Administrador concede ou altera
+/// Administrador, só Administrador ou Gestor concede Gestor, e ninguém muda o próprio perfil
+/// sem ser Administrador.
+/// </summary>
+internal static class OrganizationRoleGuard
+{
+    public static async Task EnsureCanGrantAsync(
+        IOrganizationRepository organizations, Guid organizationId, string actorId,
+        OrganizationRole role, CancellationToken ct)
+    {
+        var actor = await organizations.GetMemberAsync(organizationId, actorId, ct);
+        DomainException.Garantir(CanHandle(actor?.Role, role),
+            "Você não pode conceder um perfil com mais autoridade que o seu.");
+    }
+
+    public static async Task EnsureCanChangeAsync(
+        IOrganizationRepository organizations, Guid organizationId, string actorId,
+        OrganizationMember target, OrganizationRole newRole, CancellationToken ct)
+    {
+        var actor = await organizations.GetMemberAsync(organizationId, actorId, ct);
+        DomainException.Garantir(actor?.Role == OrganizationRole.Administrator || target.UserId != actorId,
+            "Peça a um administrador para alterar o seu próprio perfil.");
+        DomainException.Garantir(CanHandle(actor?.Role, target.Role),
+            "Você não pode alterar um membro com mais autoridade que a sua.");
+        DomainException.Garantir(CanHandle(actor?.Role, newRole),
+            "Você não pode conceder um perfil com mais autoridade que o seu.");
+    }
+
+    private static bool CanHandle(OrganizationRole? actor, OrganizationRole role) => actor switch
+    {
+        OrganizationRole.Administrator => true,
+        OrganizationRole.Manager => role != OrganizationRole.Administrator,
+        null => false,
+        _ => role is not OrganizationRole.Administrator and not OrganizationRole.Manager
+    };
+}
+
 public record UpdateOrganizationMemberCommand(
     string UserId, OrganizationRole Role, bool IsActive, string? DisplayName, string ActorId) : IRequest;
 
@@ -271,6 +309,9 @@ public class UpdateOrganizationMemberCommandHandler : IRequestHandler<UpdateOrga
         var organizationId = _context.RequireOrganizationId();
         var member = await _organizations.GetMemberAsync(organizationId, request.UserId, ct)
             ?? throw new NaoEncontradoException("Membro");
+        if (member.Role != request.Role || member.IsActive != request.IsActive)
+            await OrganizationRoleGuard.EnsureCanChangeAsync(
+                _organizations, organizationId, request.ActorId, member, request.Role, ct);
         if (member.Role == OrganizationRole.Administrator
             && (!request.IsActive || request.Role != OrganizationRole.Administrator)
             && await _organizations.CountActiveAdministratorsAsync(organizationId, ct) <= 1)
@@ -311,6 +352,8 @@ public class InviteOrganizationMemberCommandHandler
     {
         await _permissions.EnsureAsync(request.ActorId, PlatformPermission.ManageMembers,
             cancellationToken: ct);
+        await OrganizationRoleGuard.EnsureCanGrantAsync(
+            _organizations, _context.RequireOrganizationId(), request.ActorId, request.Role, ct);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var invitation = new OrganizationInvitation
         {

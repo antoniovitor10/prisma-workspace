@@ -6,8 +6,11 @@ namespace Prisma.Workspace.Application.Features.Users;
 
 public record UserDto(string Id, string? Email, string? UserName, string DisplayName);
 
-/// <summary>Usuários que podem ser atribuídos a tarefas (todos, por enquanto).</summary>
-public record GetAssignableUsersQuery(string ActorId, Guid? ProjectId = null) : IRequest<IReadOnlyList<UserDto>>;
+/// <summary>
+/// Usuários que podem ser atribuídos a tarefas. Com <c>ForCreation</c>, quem pode criar mas não
+/// atribuir recebe apenas a si mesmo, porque assumir a própria tarefa não exige Atribuir.
+/// </summary>
+public record GetAssignableUsersQuery(string ActorId, Guid? ProjectId = null, bool ForCreation = false) : IRequest<IReadOnlyList<UserDto>>;
 
 public class GetAssignableUsersQueryHandler : IRequestHandler<GetAssignableUsersQuery, IReadOnlyList<UserDto>>
 {
@@ -26,10 +29,19 @@ public class GetAssignableUsersQueryHandler : IRequestHandler<GetAssignableUsers
         var users = await _users.GetAllAsync(ct);
         if (request.ProjectId.HasValue)
         {
+            var projectId = request.ProjectId.Value;
+            if (request.ForCreation && !await _permissions.HasAsync(request.ActorId,
+                    PlatformPermission.Assign, PermissionScope.Project, projectId, ct))
+            {
+                await _permissions.EnsureAsync(request.ActorId, PlatformPermission.Create,
+                    PermissionScope.Project, projectId, ct);
+                await _projectAccess.EnsureAtLeastAsync(projectId, request.ActorId, ProjectRole.Member, ct);
+                return users.Where(user => user.Id == request.ActorId)
+                    .Select(user => new UserDto(user.Id, user.Email, user.UserName, user.DisplayName)).ToList();
+            }
             await _permissions.EnsureAsync(request.ActorId, PlatformPermission.Assign,
-                PermissionScope.Project, request.ProjectId.Value, ct);
-            await _projectAccess.EnsureAtLeastAsync(
-                request.ProjectId.Value, request.ActorId, ProjectRole.Viewer, ct);
+                PermissionScope.Project, projectId, ct);
+            await _projectAccess.EnsureAtLeastAsync(projectId, request.ActorId, ProjectRole.Viewer, ct);
             var eligible = new List<UserDto>();
             foreach (var user in users)
             {

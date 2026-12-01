@@ -225,7 +225,7 @@ export default function SprintBacklogPanel({
           <p>{items.length} itens{showPoints?` · ${points} pontos`:''} · hierarquia e critérios de aceite no mesmo plano.</p>
         </div>
         {sprint.status >= 3
-          ? <Locked>Escopo preservado no histórico</Locked>
+          ? <Locked>{sprint.completedAt || sprint.cancelledAt ? 'Escopo preservado no histórico' : 'Sprint vencida: conclua, cancele ou ajuste as datas'}</Locked>
           : <Action onClick={onPlan}><MoveRight size={13} />Planejar Product Backlog</Action>}
       </Header>
 

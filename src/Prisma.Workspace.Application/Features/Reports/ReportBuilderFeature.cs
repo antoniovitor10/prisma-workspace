@@ -231,7 +231,9 @@ public class RunSavedReportQueryHandler : IRequestHandler<RunSavedReportQuery, R
             request.ActorId, report.ProjectId, _permissions, _access, ct);
         return await _executor.RunAsync(
             report.ProjectId, report.Source, report.Visualization,
-            ReportDefinitionMapper.Definition(report), ct);
+            ReportDefinitionMapper.Definition(report),
+            await ReportAuthorization.ResolveProjectsAsync(
+                request.ActorId, report.ProjectId, _analytics, _permissions, _access, ct), ct);
     }
 }
 
@@ -247,10 +249,12 @@ public class RunAdHocReportQueryHandler : IRequestHandler<RunAdHocReportQuery, R
     private readonly IPermissionService _permissions;
     private readonly IProjectAccessService _access;
     private readonly IProjectRepository _projects;
+    private readonly IAnalyticsRepository _analytics;
     public RunAdHocReportQueryHandler(
         ReportExecutor executor, IPermissionService permissions,
-        IProjectAccessService access, IProjectRepository projects)
-        => (_executor, _permissions, _access, _projects) = (executor, permissions, access, projects);
+        IProjectAccessService access, IProjectRepository projects, IAnalyticsRepository analytics)
+        => (_executor, _permissions, _access, _projects, _analytics)
+            = (executor, permissions, access, projects, analytics);
     public async Task<ReportExecutionDto> Handle(RunAdHocReportQuery request, CancellationToken ct)
     {
         await ReportAuthorization.EnsureViewAsync(
@@ -259,7 +263,9 @@ public class RunAdHocReportQueryHandler : IRequestHandler<RunAdHocReportQuery, R
             request.ProjectId, request.Source, request.Visualization,
             "Prévia", request.Definition, _projects, ct);
         return await _executor.RunAsync(
-            request.ProjectId, request.Source, request.Visualization, request.Definition, ct);
+            request.ProjectId, request.Source, request.Visualization, request.Definition,
+            await ReportAuthorization.ResolveProjectsAsync(
+                request.ActorId, request.ProjectId, _analytics, _permissions, _access, ct), ct);
     }
 }
 
@@ -313,9 +319,10 @@ public class ReportExecutor
         ReportDataSource source,
         ReportVisualization visualization,
         ReportDefinitionDto definition,
+        IReadOnlyCollection<Guid>? projectIds,
         CancellationToken ct)
     {
-        var rows = await SourceRowsAsync(source, projectId, ct);
+        var rows = await SourceRowsAsync(source, projectId, projectIds, ct);
         var sourceCount = rows.Count;
         rows = ApplyPeriod(source, rows, definition.From, definition.To);
         foreach (var filter in definition.Filters)
@@ -386,33 +393,35 @@ public class ReportExecutor
     }
 
     private async Task<List<Dictionary<string, object?>>> SourceRowsAsync(
-        ReportDataSource source, Guid? projectId, CancellationToken ct)
+        ReportDataSource source, Guid? projectId, IReadOnlyCollection<Guid>? projectIds, CancellationToken ct)
     {
         var users = await _users.GetAllAsync(ct);
         var names = users.ToDictionary(x => x.Id, x => x.UserName ?? x.Email ?? x.Id);
         return source switch
         {
-            ReportDataSource.WorkItems => (await _analytics.GetWorkItemsAsync(projectId, ct))
+            ReportDataSource.WorkItems => (await _analytics.GetWorkItemsAsync(projectId, projectIds, ct))
                 .Select(item => TaskRow(item, names)).ToList(),
-            ReportDataSource.ExternalRequests => (await _analytics.GetExternalRequestsAsync(projectId, ct))
+            ReportDataSource.ExternalRequests => (await _analytics.GetExternalRequestsAsync(projectId, projectIds, ct))
                 .Select(RequestRow).ToList(),
             ReportDataSource.Projects => (await _analytics.GetProjectsAsync(ct))
-                .Where(x => !projectId.HasValue || x.Id == projectId).Select(ProjectRow).ToList(),
+                .Where(x => !projectId.HasValue || x.Id == projectId)
+                .Where(x => projectIds is null || projectIds.Contains(x.Id)).Select(ProjectRow).ToList(),
             ReportDataSource.Teams => (await _analytics.GetTeamsAsync(ct))
                 .Where(x => !projectId.HasValue || x.Projects.Any(link => link.ProjectId == projectId.Value))
+                .Where(x => projectIds is null || x.Projects.Any(link => projectIds.Contains(link.ProjectId)))
                 .Select(TeamRow).ToList(),
-            ReportDataSource.Users => await UserRowsAsync(projectId, users, names, ct),
-            ReportDataSource.Sprints => (await _analytics.GetSprintsAsync(projectId, ct))
+            ReportDataSource.Users => await UserRowsAsync(projectId, projectIds, users, names, ct),
+            ReportDataSource.Sprints => (await _analytics.GetSprintsAsync(projectId, projectIds, ct))
                 .Select(SprintRow).ToList(),
-            ReportDataSource.TimeEntries => await TimeRowsAsync(projectId, names, ct),
+            ReportDataSource.TimeEntries => await TimeRowsAsync(projectId, projectIds, names, ct),
             _ => []
         };
     }
 
-    private async Task<List<Dictionary<string, object?>>> TimeRowsAsync(Guid? projectId,
+    private async Task<List<Dictionary<string, object?>>> TimeRowsAsync(Guid? projectId, IReadOnlyCollection<Guid>? projectIds,
         IReadOnlyDictionary<string, string> humanNames, CancellationToken ct)
     {
-        var entries = await _analytics.GetTimeEntriesAsync(projectId, ct);
+        var entries = await _analytics.GetTimeEntriesAsync(projectId, projectIds, ct);
         var names = humanNames.ToDictionary(x => x.Key, x => x.Value);
         var authors = await _users.GetDisplayNamesAsync(entries.Select(x => x.UserId).Distinct(), ct);
         foreach (var author in authors) names[author.Key] = author.Value;
@@ -420,17 +429,18 @@ public class ReportExecutor
     }
 
     private async Task<List<Dictionary<string, object?>>> UserRowsAsync(
-        Guid? projectId, IReadOnlyList<UserSummary> users,
+        Guid? projectId, IReadOnlyCollection<Guid>? projectIds, IReadOnlyList<UserSummary> users,
         IReadOnlyDictionary<string, string> names, CancellationToken ct)
     {
-        var items = await _analytics.GetWorkItemsAsync(projectId, ct);
+        var items = await _analytics.GetWorkItemsAsync(projectId, projectIds, ct);
         var visibleUsers = users.AsEnumerable();
-        if (projectId.HasValue)
+        if (projectId.HasValue || projectIds is not null)
         {
-            var project = await _projects.GetByIdWithMembersAsync(projectId.Value, ct);
             var allowed = new HashSet<string>();
-            if (project is not null)
+            foreach (var id in projectIds ?? [projectId!.Value])
             {
+                var project = await _projects.GetByIdWithMembersAsync(id, ct);
+                if (project is null) continue;
                 allowed.Add(project.OwnerId);
                 allowed.UnionWith(project.Members.Select(x => x.UserId));
             }
@@ -533,7 +543,7 @@ public class ReportExecutor
             : items.Sum(x => x.EstimatedHours ?? 0);
         return new Dictionary<string, object?>
         {
-            ["sprint"] = sprint.Name, ["project"] = sprint.Project.Name, ["team"] = sprint.Team.Name,
+            ["sprint"] = sprint.Name, ["project"] = sprint.Project.Name, ["team"] = sprint.Team?.Name,
             ["status"] = sprint.Status.ToString(), ["startDate"] = sprint.StartDate,
             ["endDate"] = sprint.EndDate, ["plannedPoints"] = plannedPoints,
             ["completedPoints"] = completedPoints, ["velocity"] = completedPoints,
@@ -736,6 +746,23 @@ internal static class ReportAuthorization
         await permissions.EnsureAsync(actorId, PlatformPermission.ViewReport,
             PermissionScope.Report, projectId, ct);
     }
+
+    /// <summary>
+    /// Projetos que um relatório sem projeto escolhido pode somar para o ator. Nulo significa sem
+    /// restrição: há um projeto escolhido (já validado) ou o ator alcança todos os projetos ativos.
+    /// </summary>
+    public static async Task<IReadOnlyCollection<Guid>?> ResolveProjectsAsync(
+        string actorId, Guid? projectId, IAnalyticsRepository analytics,
+        IPermissionService permissions, IProjectAccessService access, CancellationToken ct)
+    {
+        if (projectId.HasValue) return null;
+        var all = await analytics.GetProjectIdsAsync(ct);
+        var accessible = await access.GetAccessibleProjectIdsAsync(all, actorId, ct);
+        var allowed = await permissions.GetAllowedProjectIdsAsync(
+            actorId, PlatformPermission.ViewReport, accessible, PermissionScope.Report, ct);
+        return allowed.Count > 0 && allowed.Count == all.Count ? null : allowed.ToList();
+    }
+
     public static async Task EnsureCreateAsync(
         string actorId, Guid? projectId, IPermissionService permissions,
         IProjectAccessService access, CancellationToken ct)

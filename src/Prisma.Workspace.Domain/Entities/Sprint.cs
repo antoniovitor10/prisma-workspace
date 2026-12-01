@@ -152,7 +152,8 @@ public class SprintItemSnapshot
         SprintItemOutcome outcome,
         Guid? destinationSprintId) => new()
     {
-        Id = Guid.NewGuid(),
+        // Sem Id: com a chave preenchida, o EF trata o snapshot novo da sprint carregada como
+        // alteração de uma linha que não existe e o encerramento falha.
         SprintId = sprintId,
         WorkItemId = item.Id,
         WorkItemNumber = item.Number,
