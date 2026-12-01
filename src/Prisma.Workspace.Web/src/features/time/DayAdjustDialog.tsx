@@ -8,7 +8,7 @@ import {
 } from '../../pages/Kanban.styles';
 import { api } from '../../services/api';
 import { TimeEntryRow, type TimeEntryRowData } from '../task/TimeEntryRow';
-import { formatDayLabel, formatHm } from './myTime';
+import { formatDayLabel, formatHm, suggestStart } from './myTime';
 
 interface DayTask { workItemId: string; title: string; seconds: number; entries?: TimeEntryRowData[] }
 interface Justification { id: string; reason: string; hours: number }
@@ -25,6 +25,9 @@ const Line = styled.div`
   >span:last-child{display:inline-flex;align-items:center;gap:10px;}
 `;
 const RemoveButton = styled.button`color:${({ theme }) => theme.color.textMutedAccessible};`;
+const Field = styled.label`
+  display:grid;gap:5px;color:${({ theme }) => theme.color.textMutedAccessible};font-size:13px;font-weight:700;
+`;
 const ErrorText = styled.p`color:${({ theme }) => theme.color.danger};font-size:13px;`;
 
 interface Props {
@@ -59,6 +62,7 @@ function DayAdjustContent({ day, onClose, onChanged }: Props & { day: string }) 
   const [tasks, setTasks] = useState<{ id: string; title: string; boardName: string }[]>([]);
   const [taskId, setTaskId] = useState('');
   const [minutes, setMinutes] = useState<number | undefined>(undefined);
+  const [chosenStart, setChosenStart] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState<number | undefined>(undefined);
   const [pending, setPending] = useState<'adjust' | 'justification' | null>(null);
@@ -89,19 +93,21 @@ function DayAdjustContent({ day, onClose, onChanged }: Props & { day: string }) 
     return () => { active = false; };
   }, []);
 
+  const start = chosenStart ?? suggestStart(day, minutes ?? 1, dayTasks.flatMap(task => task.entries ?? []));
+  const selectTab = (next: typeof tab) => { setError(''); setTab(next); };
   const refresh = async () => { await Promise.all([loadDay(), onChanged?.()]); };
 
   const submitAdjust = async (event: FormEvent) => {
     event.preventDefault();
-    if (!taskId || !minutes) return;
+    if (!taskId || !minutes || !start) return;
     setPending('adjust');
     setError('');
     try {
-      const start = new Date(`${day}T09:00:00-03:00`);
+      const startedAt = new Date(`${day}T${start}:00-03:00`);
       await api.createManualTimeEntry({
         workItemId: taskId,
-        startedAt: start.toISOString(),
-        endedAt: new Date(start.getTime() + minutes * 60000).toISOString(),
+        startedAt: startedAt.toISOString(),
+        endedAt: new Date(startedAt.getTime() + minutes * 60000).toISOString(),
         note: 'Ajuste manual',
       });
       await onChanged?.();
@@ -135,10 +141,9 @@ function DayAdjustContent({ day, onClose, onChanged }: Props & { day: string }) 
     <>
       <Dialog.Title asChild><ModalTitle>Ajustar: {formatDayLabel(day)}</ModalTitle></Dialog.Title>
       <Tabs role="group" aria-label="Tipo de ajuste">
-        <Tab type="button" aria-pressed={tab === 'tarefas'} onClick={() => setTab('tarefas')}>Ajustar tarefas</Tab>
-        <Tab type="button" aria-pressed={tab === 'justificar'} onClick={() => setTab('justificar')}>Justificar o dia</Tab>
+        <Tab type="button" aria-pressed={tab === 'tarefas'} onClick={() => selectTab('tarefas')}>Ajustar tarefas</Tab>
+        <Tab type="button" aria-pressed={tab === 'justificar'} onClick={() => selectTab('justificar')}>Justificar o dia</Tab>
       </Tabs>
-      {error && <ErrorText role="alert">{error}</ErrorText>}
 
       {tab === 'tarefas' && (
         <>
@@ -175,6 +180,18 @@ function DayAdjustContent({ day, onClose, onChanged }: Props & { day: string }) 
                 value={minutes || ''}
                 onChange={e => setMinutes(e.target.value ? Number(e.target.value) : undefined)}
               />
+              <Field>
+                Início (horário de Brasília)
+                <Input
+                  type="time"
+                  required
+                  value={start}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'day-adjust-error' : undefined}
+                  onChange={e => setChosenStart(e.target.value)}
+                />
+              </Field>
+              {error && <ErrorText id="day-adjust-error" role="alert">{error}</ErrorText>}
               <ModalActions>
                 <CancelButton type="button" onClick={onClose}>Fechar</CancelButton>
                 <SubmitButton as={ActionButton} type="submit" disabled={!taskId || !minutes} loading={pending === 'adjust'} loadingLabel="Adicionando tempo">Adicionar</SubmitButton>
@@ -218,6 +235,7 @@ function DayAdjustContent({ day, onClose, onChanged }: Props & { day: string }) 
               value={hours || ''}
               onChange={e => setHours(e.target.value ? Number(e.target.value) : undefined)}
             />
+            {error && <ErrorText role="alert">{error}</ErrorText>}
             <ModalActions>
               <CancelButton type="button" onClick={onClose}>Fechar</CancelButton>
               <SubmitButton as={ActionButton} type="submit" disabled={!reason || !hours} loading={pending === 'justification'} loadingLabel="Justificando o dia">Justificar</SubmitButton>
