@@ -69,13 +69,13 @@ describe('TaskDetailDrawer', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider theme={theme}>
+        <ThemeProvider theme={theme}><MemoryRouter>
           <TaskDetailDrawer
             projectKey="TESTE"
             item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }}
             onOpenChange={vi.fn()}
           />
-        </ThemeProvider>
+        </MemoryRouter></ThemeProvider>
       </QueryClientProvider>,
     );
 
