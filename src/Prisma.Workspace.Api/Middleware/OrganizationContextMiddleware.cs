@@ -85,6 +85,10 @@ public class OrganizationContextMiddleware
             return false;
         if (path.StartsWith("/api/public", StringComparison.OrdinalIgnoreCase))
             return false;
+        // Login, recuperação, convite e logout são anônimos e não usam organização: a sessão de outra conta
+        // aberta no mesmo navegador não pode recusá-los. Sem tenant definido, os filtros globais seguem fechados.
+        if (context.Request.Path.StartsWithSegments("/api/auth", StringComparison.OrdinalIgnoreCase))
+            return false;
         if (path.StartsWith("/api/admin/ai", StringComparison.OrdinalIgnoreCase))
             return false;
         if (path.Equals("/api/organizations", StringComparison.OrdinalIgnoreCase))

@@ -13,11 +13,14 @@ suffix=${GITHUB_RUN_ID:-local-$$}-${GITHUB_RUN_ATTEMPT:-1}
 network=prisma-ci-e2e-$suffix
 database=prisma-ci-sql-$suffix
 app=prisma-ci-app-$suffix
+mail_app=prisma-ci-mail-$suffix
 runner=prisma-ci-browser-$suffix
 # GitHub falso do modo consulta do método (HU-0002): o próprio teste o sobe dentro do runner; a API o alcança pela rede.
 github_fake_port=18748
+# SMTP falso da recuperação de senha: só a instância com e-mail (banco próprio) o usa, e quem o sobe é o teste, no runner.
+smtp_fake_port=18749
 cleanup() {
-  docker rm -f "$runner" "$app" "$database" >/dev/null 2>&1 || true
+  docker rm -f "$runner" "$mail_app" "$app" "$database" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -59,13 +62,34 @@ for attempt in $(seq 1 90); do
   sleep 2
 done
 [[ $ready == true ]] || { echo 'API E2E não ficou pronta.' >&2; exit 1; }
+if [[ -z "$E2E_TEST_FILE" || "$E2E_TEST_FILE" == e2e/password-reset.spec.ts ]]; then
+  export ConnectionStrings__DefaultConnection="Server=$database,1433;Database=DetranKanban_E2E_Mail;User Id=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+  docker run -d --name "$mail_app" --network "$network" \
+    -e ConnectionStrings__DefaultConnection -e Jwt__Key -e Seed__DemoPassword \
+    -e ASPNETCORE_ENVIRONMENT=Development -e Seed__DemoEnabled=true -e Setup__Enabled=false -e MethodGit__Enabled=false \
+    -e RateLimiting__GlobalPermitLimit=10000 -e RateLimiting__AuthPermitLimit=10000 -e Serilog__MinimumLevel__Default=Warning \
+    -e FrontendBaseUrl="http://$mail_app:8080" \
+    -e PortalEmail__Host="$runner" -e PortalEmail__Port=$smtp_fake_port -e PortalEmail__EnableSsl=false \
+    -e PortalEmail__Sender=nao-responda@example.test \
+    "$image" >/dev/null
+  ready=false
+  for attempt in $(seq 1 90); do
+    if docker exec "$mail_app" curl --fail --silent http://localhost:8080/health >/dev/null 2>&1; then
+      ready=true; break
+    fi
+    sleep 2
+  done
+  [[ $ready == true ]] || { echo 'API E2E com e-mail não ficou pronta.' >&2; exit 1; }
+  export E2E_MAIL_APP_URL="http://$mail_app:8080"
+fi
 export E2E_BASE_URL="http://$app:8080"
 export E2E_API_URL=$E2E_BASE_URL
 export E2E_TEST_USER_EMAIL=admin@prisma.example.invalid
 export E2E_AI_PROVIDER_HOST=$runner
 export E2E_GITHUB_FAKE_PORT=$github_fake_port
+export E2E_SMTP_FAKE_PORT=$smtp_fake_port
 docker run --rm --name "$runner" --network "$network" --ipc=host \
-  -e CI=true -e E2E_BASE_URL -e E2E_API_URL -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e E2E_AI_PROVIDER_HOST -e E2E_GITHUB_FAKE_PORT -e E2E_TEST_FILE \
+  -e CI=true -e E2E_BASE_URL -e E2E_API_URL -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e E2E_AI_PROVIDER_HOST -e E2E_GITHUB_FAKE_PORT -e E2E_MAIL_APP_URL -e E2E_SMTP_FAKE_PORT -e E2E_TEST_FILE \
   -v "$root:/workspace" -w /workspace/src/Prisma.Workspace.Web \
   -v /workspace/src/Prisma.Workspace.Web/node_modules \
   mcr.microsoft.com/playwright:v1.62.1-noble \

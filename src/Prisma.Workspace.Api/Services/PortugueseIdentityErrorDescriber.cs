@@ -5,6 +5,11 @@ namespace Prisma.Workspace.Api.Services;
 /// <summary>Traduz a duplicidade de cadastro; o login usa o e-mail como nome de usuário.</summary>
 public sealed class PortugueseIdentityErrorDescriber : IdentityErrorDescriber
 {
+    public override IdentityError InvalidToken() => new()
+    {
+        Code = nameof(InvalidToken), Description = "Este link é inválido ou já expirou."
+    };
+
     public override IdentityError PasswordTooShort(int length) => new()
     {
         Code = nameof(PasswordTooShort),

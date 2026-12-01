@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
   Eye,
@@ -549,6 +549,8 @@ export const Auth: React.FC = () => {
     userId: initialParams.get('userId') ?? '',
     token: initialParams.get('token') ?? '',
   });
+  const incompleteLink = flow === 'reset' && (!recovery.userId || !recovery.token);
+  const afterReset = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -571,8 +573,19 @@ export const Auth: React.FC = () => {
     setConfirmPassword('');
   };
 
+  const leaveEmailLink = (next: 'login' | 'forgot') => {
+    window.history.replaceState({}, '', '/login');
+    setFlow(next);
+    setError(null);
+    setNotice(null);
+    setPassword('');
+    setConfirmPassword('');
+    if (next === 'login') window.dispatchEvent(new Event('auth-change'));
+  };
+
   useEffect(() => {
-    if (!inviteToken) return;
+    // O convite guardado no navegador não interfere em recuperar a senha nem em confirmar o e-mail.
+    if (!inviteToken || flow !== 'login') return;
     setInviteFailed(false);
     let active = true;
     api.previewInvitation(inviteToken).then(data => {
@@ -580,9 +593,15 @@ export const Auth: React.FC = () => {
       setInvite(data);
       setEmail(data.email);
       setIsRegister(!data.accountExists);
-    }).catch(err => { if (active) { setInviteFailed(true); setError(err instanceof Error ? err.message : 'Convite indisponível.'); } });
+    }).catch(err => {
+      if (!active) return;
+      // Quem acabou de redefinir a senha já tem conta: um convite vencido não pode prender a pessoa aqui.
+      if (afterReset.current) { continueWithoutInvitation(); return; }
+      setInviteFailed(true);
+      setError(err instanceof Error ? err.message : 'Convite indisponível.');
+    });
     return () => { active = false; };
-  }, [inviteToken]);
+  }, [inviteToken, flow]);
 
   useEffect(() => {
     let active = true;
@@ -630,11 +649,18 @@ export const Auth: React.FC = () => {
           setNotice('Se o e-mail estiver cadastrado, você receberá as instruções de recuperação.');
         }
       } else if (flow === 'reset') {
+        if (password !== confirmPassword) throw new Error('As senhas não coincidem.');
         await api.resetPassword(recovery.userId, recovery.token, password);
+        window.history.replaceState({}, '', '/login');
+        // A próxima tela é o login: a sessão que estava aberta neste navegador termina aqui.
+        if (api.getToken()) await api.logout().catch(() => undefined);
+        afterReset.current = true;
+        setIsRegister(false);
         setFlow('login');
         setPassword('');
-        setNotice('Senha redefinida. Entre novamente.');
-        window.history.replaceState({}, '', window.location.pathname);
+        setConfirmPassword('');
+        setRecovery({ userId: '', token: '' });
+        setNotice('Senha redefinida. Entre com a nova senha.');
       } else if (isRegister) {
         const result = await api.register(email, password, fullName);
         if (result?.developmentToken && result?.userId) {
@@ -734,7 +760,7 @@ export const Auth: React.FC = () => {
             <FormTitle>{heading}</FormTitle>
             <FormSubtitle>{subtitle}</FormSubtitle>
 
-            {hasInvite && !inviteFailed && (
+            {hasInvite && flow === 'login' && !inviteFailed && (
               <Alert $tone="info">
                 <Info size={16} />
                 <span>
@@ -743,22 +769,31 @@ export const Auth: React.FC = () => {
                 </span>
               </Alert>
             )}
-            {error && <Alert $tone="error"><Info size={16} /><span>{error}</span></Alert>}
-            {hasInvite && inviteFailed && <div>
+            {(error || incompleteLink) && <Alert $tone="error" role="alert"><Info size={16} /><span>{
+              incompleteLink ? 'Este link está incompleto. Peça um novo link para redefinir a senha.' : error}</span></Alert>}
+            {flow === 'reset' && (incompleteLink || error?.startsWith('Este link')) && (
+              <SecondaryButton type="button" onClick={() => leaveEmailLink('forgot')}>Pedir um novo link</SecondaryButton>
+            )}
+            {flow === 'reset' && !incompleteLink && api.getToken() && (
+              <Alert $tone="info"><Info size={16} /><span>{api.getUserId() === recovery.userId
+                ? 'Você está com a conta aberta neste navegador.'
+                : 'Há outra conta aberta neste navegador.'} Ao redefinir a senha, essa sessão será encerrada.</span></Alert>
+            )}
+            {hasInvite && flow === 'login' && inviteFailed && <div>
               <p>Se você já tem conta, entre normalmente. Para aceitar um convite indisponível, peça um novo link ao administrador.</p>
               <SecondaryButton type="button" onClick={continueWithoutInvitation}>Ir para o login</SecondaryButton>
             </div>}
-            {notice && <Alert $tone="info"><Info size={16} /><span>{notice}</span></Alert>}
+            {notice && <Alert $tone="info" role="status"><Info size={16} /><span>{notice}</span></Alert>}
             {ssoNotice && <Alert $tone="info"><Shield size={16} /><span>{ssoNotice}</span></Alert>}
 
-            <Form onSubmit={handleSubmit}>
+            {!incompleteLink && <Form onSubmit={handleSubmit}>
               {isRegister && flow === 'login' && (
                 <Field>Nome completo<InputWrap><Input id="fullName" aria-label="Nome completo" value={fullName} onChange={e => setFullName(e.target.value)}
                   autoComplete="name" maxLength={200} required placeholder="Seu nome e sobrenome" onBlur={() => setNameTouched(true)}
                   aria-invalid={nameTouched && invalidFullName} aria-describedby={nameTouched && invalidFullName ? 'registration-name-error' : undefined} /></InputWrap>
                   {nameTouched && invalidFullName && <small id="registration-name-error" role="alert">Informe seu nome e sobrenome.</small>}</Field>
               )}
-              <Field>
+              {flow !== 'reset' && <Field>
                 {flow === 'forgot' ? 'E-mail para recuperação' : 'E-mail corporativo'}
                 <InputWrap>
                   <Mail size={16} />
@@ -773,17 +808,17 @@ export const Auth: React.FC = () => {
                     required
                   />
                 </InputWrap>
-              </Field>
+              </Field>}
 
               {flow !== 'forgot' && flow !== 'confirm' && (
                 <Field>
-                  Senha
+                  {flow === 'reset' ? 'Nova senha' : 'Senha'}
                   <InputWrap>
                     <Lock size={16} />
                     <Input
                       id="password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="Digite sua senha"
+                      placeholder={flow === 'reset' ? 'Digite a nova senha' : 'Digite sua senha'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete={isRegister || flow === 'reset' ? 'new-password' : 'current-password'}
@@ -801,13 +836,13 @@ export const Auth: React.FC = () => {
                 </Field>
               )}
 
-              {hasInvite && isRegister && flow === 'login' && (
-                <Field>Confirmar senha<InputWrap><Lock size={16} /><Input type={showPassword ? 'text' : 'password'}
+              {(flow === 'reset' || (hasInvite && isRegister && flow === 'login')) && (
+                <Field>{flow === 'reset' ? 'Confirmar nova senha' : 'Confirmar senha'}<InputWrap><Lock size={16} /><Input type={showPassword ? 'text' : 'password'}
                   value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password"
                   required placeholder="Digite a senha novamente" /></InputWrap></Field>
               )}
 
-              {(isRegister || flow === 'reset') && (
+              {((isRegister && flow === 'login') || flow === 'reset') && (
                 <Alert $tone="info">
                   <Info size={16} />
                   <span>A senha deve conter ao menos 10 caracteres, com maiúscula, minúscula, número e caractere especial.</span>
@@ -824,7 +859,7 @@ export const Auth: React.FC = () => {
                     />
                     Manter conectado
                   </Check>
-                  <LinkButton type="button" onClick={() => { setFlow('forgot'); setError(null); }}>
+                  <LinkButton type="button" onClick={() => { setFlow('forgot'); setError(null); setNotice(null); }}>
                     Esqueceu sua senha?
                   </LinkButton>
                 </Row>
@@ -843,7 +878,7 @@ export const Auth: React.FC = () => {
                   <><LogIn size={18} /><span>{hasInvite ? 'Entrar e aceitar convite' : 'Entrar →'}</span></>
                 )}
               </PrimaryButton>
-            </Form>
+            </Form>}
 
             {flow === 'login' && !isRegister && (
               <>
@@ -860,7 +895,7 @@ export const Auth: React.FC = () => {
 
             <FooterNote>
               {flow === 'forgot' || flow === 'reset' || flow === 'confirm' ? (
-                <button type="button" onClick={() => { setFlow('login'); setError(null); }}>Voltar para o login</button>
+                <button type="button" onClick={() => leaveEmailLink('login')}>Voltar para o login</button>
               ) : isRegister ? (
                 <>Já possui uma conta? <button type="button" onClick={() => setIsRegister(false)}>Entrar aqui</button></>
               ) : (
