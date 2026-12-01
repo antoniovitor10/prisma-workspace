@@ -87,12 +87,15 @@ async function readSetupResponse<T>(response: Response): Promise<T> {
 export class ApiRequestError extends Error {
   public readonly status: number;
   public readonly code: string | null;
+  /** `type` do problem+json, quando houver. */
+  public readonly type: string | null;
 
-  constructor(status: number, code: string | null, message: string) {
+  constructor(status: number, code: string | null, message: string, type: string | null = null) {
     super(message);
     this.name = 'ApiRequestError';
     this.status = status;
     this.code = code;
+    this.type = type;
   }
 }
 
@@ -220,6 +223,7 @@ export const api = {
         response.status,
         typeof errorJson?.code === 'string' ? errorJson.code : null,
         errorJson?.detail || validationMessage || errorJson?.title || 'Erro na requisição.',
+        typeof errorJson?.type === 'string' ? errorJson.type : null,
       );
     }
 
@@ -259,6 +263,12 @@ export const api = {
   async confirmEmail(userId: string, token: string) {
     return this.request('/api/auth/confirm-email', {
       method: 'POST', body: JSON.stringify({ userId, token })
+    });
+  },
+
+  async resendConfirmation(email: string) {
+    return this.request('/api/auth/resend-confirmation', {
+      method: 'POST', body: JSON.stringify({ email })
     });
   },
 

@@ -51,15 +51,14 @@ public sealed class AuthController : ControllerBase
         if (!result.Succeeded) return IdentityValidation(IdentityResult.Failed(result.Errors
             .Select(error => new IdentityError { Code = error.Code, Description = error.Description }).ToArray()));
         var token = result.ConfirmationToken!;
-        var link = BuildFrontendLink("confirm-email", result.UserId!, token);
-        var emailSent = await _emailSender.SendAsync(request.Email.Trim(), "Confirme seu e-mail — Prisma WorkSpace",
-            $"Confirme seu cadastro acessando: {link}", ct);
+        var emailSent = await EmailConfirmationService.SendAsync(
+            _emailSender, _configuration, result.UserId!, request.Email.Trim(), token, ct);
         if (!emailSent)
             _logger.LogWarning("Cadastro do usuário {UserId} criado, mas o e-mail de confirmação não pôde ser enviado.", result.UserId!);
         else
             _logger.LogInformation("Cadastro criado para o usuário {UserId}; confirmação pendente.", result.UserId!);
         return Accepted(new RegisterResponse(true, result.UserId!,
-            _emailSender.CanExposeLocalToken ? token : null));
+            _emailSender.CanExposeLocalToken ? token : null, emailSent));
     }
 
     [HttpPost("invitation/preview")]
@@ -89,13 +88,34 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailRequest request)
     {
         var user = await _userManager.FindByIdAsync(request.UserId);
-        if (user is null)
-            return BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
-                { ["token"] = ["Código de confirmação inválido."] }, HttpContext.TraceIdentifier));
+        // Mesma resposta para conta inexistente e código inválido, como na redefinição de senha.
+        if (user is null) return InvalidConfirmationLink();
         var result = await _userManager.ConfirmEmailAsync(user, EmailLinkToken.Decode(request.Token));
+        if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+            return InvalidConfirmationLink();
         if (!result.Succeeded) return IdentityValidation(result, "token");
         _logger.LogInformation("E-mail confirmado para o usuário {UserId}.", user.Id);
         return NoContent();
+    }
+
+    /// <summary>
+    /// A resposta é a mesma para conta inexistente, já confirmada ou pendente; a consulta e o envio ficam com a fila.
+    /// </summary>
+    [HttpPost("resend-confirmation")]
+    [ProducesResponseType(typeof(ResendConfirmationResponse), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(typeof(ValidationErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public IActionResult ResendConfirmation([FromBody] ResendConfirmationRequest request,
+        [FromServices] EmailConfirmationResendQueue queue)
+    {
+        // Depende só da instalação, nunca da conta: sem e-mail configurado, dizer que enviou seria falso.
+        if (!_emailSender.IsConfigured)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                ApiErrors.Problem(503, "email_unavailable", "Envio de e-mail indisponível",
+                    "O envio de e-mail não está configurado nesta instalação. Fale com o administrador.",
+                    HttpContext.TraceIdentifier));
+        queue.Enqueue(request.Email);
+        return Accepted(new ResendConfirmationResponse());
     }
 
     [HttpPost("login")]
@@ -184,7 +204,7 @@ public sealed class AuthController : ControllerBase
         // até a confirmação (ou até o aceite de um convite válido).
         if (user is null) return Accepted(new RecoveryAcceptedResponse());
         var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var link = BuildFrontendLink("reset-password", user.Id, token);
+        var link = EmailLinkToken.BuildLink(_configuration, "reset-password", user.Id, token);
         await _emailSender.SendAsync(user.Email!, "Recuperação de senha — Prisma WorkSpace",
             $"Redefina sua senha acessando: {link}", ct);
         _logger.LogInformation("Recuperação de senha solicitada para o usuário {UserId}.", user.Id);
@@ -194,6 +214,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [ProducesResponseType(typeof(ResetPasswordResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
@@ -208,7 +229,15 @@ public sealed class AuthController : ControllerBase
         await _refreshTokens.RevokeAllForUserAsync(user.Id, ClientIp(), ct);
         await ClearAutomaticLockoutAsync(user);
         _logger.LogInformation("Senha redefinida e sessões revogadas para o usuário {UserId}.", user.Id);
-        return NoContent();
+        if (user.EmailConfirmed) return NoContent();
+        // A troca da senha invalida o link de confirmação já enviado e não confirma o e-mail: segue um link novo.
+        // Só chega aqui quem provou a posse da caixa, então a resposta pode dizer que a conta está pendente.
+        var confirmation = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var emailSent = await EmailConfirmationService.SendAsync(
+            _emailSender, _configuration, user.Id, user.Email!, confirmation, ct);
+        if (!emailSent)
+            _logger.LogWarning("O e-mail de confirmação do usuário {UserId} não pôde ser reenviado após a redefinição.", user.Id);
+        return Ok(new ResetPasswordResponse(true, emailSent));
     }
 
     /// <summary>
@@ -221,6 +250,10 @@ public sealed class AuthController : ControllerBase
         if (user.LockoutEnd is not null) await _userManager.SetLockoutEndDateAsync(user, null);
         await _userManager.ResetAccessFailedCountAsync(user);
     }
+
+    private IActionResult InvalidConfirmationLink()
+        => BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
+            { ["token"] = ["Este link de confirmação é inválido ou já expirou."] }, HttpContext.TraceIdentifier));
 
     private IActionResult InvalidRecoveryLink()
         => BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
@@ -238,13 +271,6 @@ public sealed class AuthController : ControllerBase
         {
             [field] = result.Errors.Select(x => x.Description).Distinct().ToArray()
         }, HttpContext.TraceIdentifier));
-
-    private string BuildFrontendLink(string mode, string userId, string token)
-    {
-        var baseUrl = (_configuration["FrontendBaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
-        return $"{baseUrl}/auth?mode={mode}&userId={Uri.EscapeDataString(userId)}" +
-            $"&token={Uri.EscapeDataString(EmailLinkToken.Encode(token))}";
-    }
 
     private bool IsDev => _environment.IsDevelopment();
 
@@ -302,6 +328,10 @@ public sealed record LoginRequest(
 public sealed record ConfirmEmailRequest(
     [Required] string UserId,
     [Required] string Token);
+public sealed record ResendConfirmationRequest(
+    [Required(ErrorMessage = "Informe o e-mail."), EmailAddress(ErrorMessage = "Informe um e-mail válido."),
+        StringLength(320, ErrorMessage = "Informe um e-mail válido.")] string Email);
+public sealed record ResendConfirmationResponse(bool Accepted = true);
 public sealed record ForgotPasswordRequest(
     [Required(ErrorMessage = "Informe o e-mail."), EmailAddress(ErrorMessage = "Informe um e-mail válido."),
         StringLength(320, ErrorMessage = "Informe um e-mail válido.")] string Email);
@@ -311,5 +341,7 @@ public sealed record ResetPasswordRequest(
     [Required(ErrorMessage = "Informe a nova senha."),
         StringLength(128, MinimumLength = 10, ErrorMessage = "A senha deve ter entre 10 e 128 caracteres.")] string NewPassword);
 public sealed record AuthResponse(string AccessToken, string TokenType, int ExpiresIn);
-public sealed record RegisterResponse(bool RequiresEmailConfirmation, string UserId, string? DevelopmentToken);
+public sealed record RegisterResponse(
+    bool RequiresEmailConfirmation, string UserId, string? DevelopmentToken, bool ConfirmationEmailSent);
+public sealed record ResetPasswordResponse(bool RequiresEmailConfirmation, bool ConfirmationEmailSent);
 public sealed record RecoveryAcceptedResponse(string? DevelopmentUserId = null, string? DevelopmentToken = null);
