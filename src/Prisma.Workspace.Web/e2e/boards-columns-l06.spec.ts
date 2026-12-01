@@ -421,20 +421,12 @@ test('L06 leitor não cria nem exclui coluna pela UI ou API', async ({ page, req
     }, viewer);
     await loadedBoard(page, board.id, () => page.goto(`/boards/${board.id}`, { waitUntil: 'domcontentloaded' }));
     await expect(page.getByLabel('Selecionar quadro')).toHaveValue(board.id);
-    await page.getByRole('button', { name: 'Nova Coluna', exact: true }).click();
-    await page.getByPlaceholder('Nome da Coluna', { exact: true }).fill(data.name);
-    const refused = responseTo(page, 'POST', `/api/Stages/board/${board.id}`);
-    const alert = confirmDeletion(page, page.getByRole('button', { name: 'Adicionar', exact: true }), true);
-    expect((await refused).status()).toBe(404);
-    expect(await alert).toContain('Erro ao criar coluna');
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await page.getByRole('button', { name: `Excluir coluna ${column.name}`, exact: true }).click();
-    const deniedDelete = responseTo(page, 'DELETE', `/api/Stages/${column.id}`);
-    await confirmDeletion(page, editor(page).getByRole('button', { name: 'Excluir coluna', exact: true }), true);
-    expect((await deniedDelete).status()).toBe(404);
-    await expect(editor(page).getByRole('alert')).toBeVisible();
-    await loadedBoard(page, board.id, () => page.reload({ waitUntil: 'domcontentloaded' }));
-    await expect(page.getByRole('button', { name: `Editar coluna ${column.name}`, exact: true })).toBeVisible();
+    // A tela não oferece o que a API recusa acima.
+    await expect(page.locator(`[data-stage-id="${column.id}"]`).getByRole('heading', { name: column.name })).toBeVisible();
+    await expect(page.getByText('Você está vendo este quadro em modo de leitura.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nova Coluna', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Editar coluna ${column.name}`, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Excluir coluna ${column.name}`, exact: true })).toHaveCount(0);
     expect(await stages(f, board.id)).toEqual(original);
   });
 });
