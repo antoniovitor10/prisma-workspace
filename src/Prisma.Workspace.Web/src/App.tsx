@@ -37,6 +37,12 @@ function OrganizationStart() {
   return <Navigate to={current.role === 8 ? '/requests' : '/home'} replace />;
 }
 
+/** Links de e-mail (redefinir senha, confirmar e-mail) abrem mesmo com uma sessão ativa no navegador. */
+function isEmailLink() {
+  const mode = new URLSearchParams(window.location.search).get('mode');
+  return /\/auth\/?$/.test(window.location.pathname) && (mode === 'reset-password' || mode === 'confirm-email');
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false } },
 });
@@ -53,6 +59,7 @@ const routerBasename = (import.meta.env.BASE_URL || '/').replace(/\/$/, '') || u
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(previewMode || !!api.getToken());
+  const [emailLink, setEmailLink] = useState(isEmailLink);
   const [isSetupRoute, setIsSetupRoute] = useState(
     window.location.pathname === '/setup' || window.location.pathname === '/setup/',
   );
@@ -77,6 +84,7 @@ function App() {
   useEffect(() => {
     const handleAuthChange = () => {
       setIsAuthenticated(previewMode || !!api.getToken());
+      setEmailLink(isEmailLink());
     };
 
     window.addEventListener('auth-change', handleAuthChange);
@@ -93,7 +101,7 @@ function App() {
           <BrowserRouter basename={routerBasename}><Routes><Route path="/setup" element={<Setup onExit={leaveSetup} />} /><Route path="*" element={<Navigate to="/setup" replace />} /></Routes></BrowserRouter>
         ) : isPublicPortal ? (
           <BrowserRouter basename={routerBasename}><Suspense fallback={<RouteLoading>Carregando portal...</RouteLoading>}><Routes><Route path="/portal/:slug/*" element={<PublicPortal />} /></Routes></Suspense></BrowserRouter>
-        ) : isAuthenticated ? (
+        ) : isAuthenticated && !emailLink ? (
           <OrganizationProvider><BrowserRouter basename={routerBasename}>
             <Suspense fallback={<RouteLoading>Carregando visão...</RouteLoading>}>
               <Routes>

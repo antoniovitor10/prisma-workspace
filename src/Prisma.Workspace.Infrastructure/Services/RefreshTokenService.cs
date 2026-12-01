@@ -53,7 +53,10 @@ public sealed class RefreshTokenService : IRefreshTokenService
             if (current.RevokedAt.HasValue && current.ReplacedByTokenId.HasValue)
             {
                 var revokedAgo = now - current.RevokedAt.Value;
-                if (revokedAgo <= _reuseGraceWindow)
+                // Família sem nenhum token ativo foi encerrada (logout ou redefinição de senha):
+                // a tolerância não pode reabrir a sessão.
+                if (revokedAgo <= _reuseGraceWindow && await _db.RefreshTokens.AnyAsync(
+                        x => x.FamilyId == current.FamilyId && x.RevokedAt == null, cancellationToken))
                 {
                     // Corrida: emite um novo token na MESMA familia, mantendo a
                     // sessao viva para o pedido concorrente (sem revogar nada).

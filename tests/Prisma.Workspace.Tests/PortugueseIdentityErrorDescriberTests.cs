@@ -23,6 +23,8 @@ public class PortugueseIdentityErrorDescriberTests
         var describer = new PortugueseIdentityErrorDescriber();
         Assert.Equal("A senha deve conter pelo menos 10 caracteres.", describer.PasswordTooShort(10).Description);
         Assert.Equal("PasswordTooShort", describer.PasswordTooShort(10).Code);
+        Assert.Equal("InvalidToken", describer.InvalidToken().Code);
+        Assert.Contains("inválido ou já expirou", describer.InvalidToken().Description);
         Assert.Contains("número", describer.PasswordRequiresDigit().Description);
         Assert.Contains("minúscula", describer.PasswordRequiresLower().Description);
         Assert.Contains("maiúscula", describer.PasswordRequiresUpper().Description);

@@ -99,6 +99,12 @@ export class ApiRequestError extends Error {
 const methodDocumentPath = (projectId: string, key: string) =>
   `/api/projects/${encodeURIComponent(projectId)}/method/documents/${key.split('/').map(encodeURIComponent).join('/')}`;
 
+/**
+ * Login, cadastro, convite, recuperação e logout são anônimos: não levam a sessão nem a organização guardadas
+ * no navegador (podem ser de outra conta) e um 401 deles é resposta do formulário, não sessão vencida.
+ */
+const isAnonymousAuth = (endpoint: string) => endpoint.startsWith('/api/auth/');
+
 const isJwt = (token: string) => token.split('.').length === 3;
 
 function migrateLegacyKey(currentKey: string, legacyKey: string) {
@@ -169,17 +175,17 @@ export const api = {
   async request(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<any> {
     const url = `${API_BASE_URL}${endpoint}`;
     const hasFormDataBody = options.body instanceof FormData;
+    const anonymous = isAnonymousAuth(endpoint);
     const response = await fetch(url, {
       ...options,
       credentials: 'include',
       headers: {
-        ...api.headers(!hasFormDataBody),
+        ...(anonymous ? { 'Content-Type': 'application/json' } : api.headers(!hasFormDataBody)),
         ...options.headers
       }
     });
 
-    if (response.status === 401 && allowRefresh && api.getToken()
-        && !['/api/auth/login', '/api/auth/register', '/api/auth/refresh'].includes(endpoint)) {
+    if (response.status === 401 && allowRefresh && !anonymous && api.getToken()) {
       refreshRequest ??= fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }
       }).then(async refreshResponse => {
@@ -192,7 +198,7 @@ export const api = {
       if (await refreshRequest) return api.request(endpoint, options, false);
     }
 
-    if (response.status === 401) {
+    if (response.status === 401 && !anonymous) {
       api.clearToken();
       window.dispatchEvent(new Event('auth-change'));
       throw new Error('Não autorizado. Faça login novamente.');

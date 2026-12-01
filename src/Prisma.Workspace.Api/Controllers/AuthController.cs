@@ -92,7 +92,7 @@ public sealed class AuthController : ControllerBase
         if (user is null)
             return BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
                 { ["token"] = ["Código de confirmação inválido."] }, HttpContext.TraceIdentifier));
-        var result = await _userManager.ConfirmEmailAsync(user, request.Token);
+        var result = await _userManager.ConfirmEmailAsync(user, EmailLinkToken.Decode(request.Token));
         if (!result.Succeeded) return IdentityValidation(result, "token");
         _logger.LogInformation("E-mail confirmado para o usuário {UserId}.", user.Id);
         return NoContent();
@@ -198,15 +198,34 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
         var user = await _userManager.FindByIdAsync(request.UserId);
-        if (user is null)
-            return BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
-                { ["token"] = ["Código de recuperação inválido."] }, HttpContext.TraceIdentifier));
-        var result = await _userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        // Mesma resposta para conta inexistente e código inválido: o link não revela se a conta existe.
+        if (user is null) return InvalidRecoveryLink();
+        var result = await _userManager.ResetPasswordAsync(
+            user, EmailLinkToken.Decode(request.Token), request.NewPassword);
+        if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+            return InvalidRecoveryLink();
         if (!result.Succeeded) return IdentityValidation(result, "newPassword");
         await _refreshTokens.RevokeAllForUserAsync(user.Id, ClientIp(), ct);
+        await ClearAutomaticLockoutAsync(user);
         _logger.LogInformation("Senha redefinida e sessões revogadas para o usuário {UserId}.", user.Id);
         return NoContent();
     }
+
+    /// <summary>
+    /// Quem provou a posse da caixa de e-mail sai do bloqueio por tentativas erradas. Um bloqueio mais longo
+    /// que o automático não é desfeito aqui.
+    /// </summary>
+    private async Task ClearAutomaticLockoutAsync(IdentityUser user)
+    {
+        if (user.LockoutEnd > DateTimeOffset.UtcNow.Add(_userManager.Options.Lockout.DefaultLockoutTimeSpan)) return;
+        if (user.LockoutEnd is not null) await _userManager.SetLockoutEndDateAsync(user, null);
+        await _userManager.ResetAccessFailedCountAsync(user);
+    }
+
+    private IActionResult InvalidRecoveryLink()
+        => BadRequest(ApiErrors.Validation(new Dictionary<string, string[]>
+            { ["token"] = ["Este link é inválido ou já expirou. Peça um novo link para redefinir a senha."] },
+            HttpContext.TraceIdentifier));
 
     private AuthResponse CreateAccessResponse(IdentityUser user)
     {
@@ -224,7 +243,7 @@ public sealed class AuthController : ControllerBase
     {
         var baseUrl = (_configuration["FrontendBaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
         return $"{baseUrl}/auth?mode={mode}&userId={Uri.EscapeDataString(userId)}" +
-            $"&token={Uri.EscapeDataString(token)}";
+            $"&token={Uri.EscapeDataString(EmailLinkToken.Encode(token))}";
     }
 
     private bool IsDev => _environment.IsDevelopment();
@@ -284,11 +303,13 @@ public sealed record ConfirmEmailRequest(
     [Required] string UserId,
     [Required] string Token);
 public sealed record ForgotPasswordRequest(
-    [Required, EmailAddress, StringLength(320)] string Email);
+    [Required(ErrorMessage = "Informe o e-mail."), EmailAddress(ErrorMessage = "Informe um e-mail válido."),
+        StringLength(320, ErrorMessage = "Informe um e-mail válido.")] string Email);
 public sealed record ResetPasswordRequest(
-    [Required] string UserId,
-    [Required] string Token,
-    [Required, StringLength(128, MinimumLength = 10)] string NewPassword);
+    [Required(ErrorMessage = "Este link está incompleto. Peça um novo link para redefinir a senha.")] string UserId,
+    [Required(ErrorMessage = "Este link está incompleto. Peça um novo link para redefinir a senha.")] string Token,
+    [Required(ErrorMessage = "Informe a nova senha."),
+        StringLength(128, MinimumLength = 10, ErrorMessage = "A senha deve ter entre 10 e 128 caracteres.")] string NewPassword);
 public sealed record AuthResponse(string AccessToken, string TokenType, int ExpiresIn);
 public sealed record RegisterResponse(bool RequiresEmailConfirmation, string UserId, string? DevelopmentToken);
 public sealed record RecoveryAcceptedResponse(string? DevelopmentUserId = null, string? DevelopmentToken = null);

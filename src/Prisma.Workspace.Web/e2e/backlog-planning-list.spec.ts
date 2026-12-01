@@ -40,7 +40,10 @@ test('Runrun 52371: sprint e Product backlog numa lista única, com arraste entr
       expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y + 1);
       expect(Math.abs(above!.width - below!.width)).toBeLessThanOrEqual(1);
 
-      const handle = (await backlogSection.getByRole('button', { name: `Mover ${item.title}`, exact: true }).boundingBox())!;
+      // O mouse só alcança o que está na tela: sem rolar, a alça fica fora conforme a altura do texto acima.
+      const grip = backlogSection.getByRole('button', { name: `Mover ${item.title}`, exact: true });
+      await grip.evaluate(element => element.scrollIntoView({ block: 'center' }));
+      const handle = (await grip.boundingBox())!;
       await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
       await page.mouse.down();
       await page.mouse.move(handle.x + handle.width / 2, handle.y - 12, { steps: 4 });
