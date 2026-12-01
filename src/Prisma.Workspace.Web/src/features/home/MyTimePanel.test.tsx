@@ -6,6 +6,7 @@ import { api } from '../../services/api';
 import { theme } from '../../styles/theme';
 import { OrganizationStateContext, type OrganizationStateValue } from '../organizations/OrganizationState';
 import { formatDayLabel, formatHm, todayInBrazil } from '../time/myTime';
+import { readHomePreferences } from './homePreferences';
 import { MyTimePanel } from './MyTimePanel';
 
 vi.mock('../../preview', () => ({ previewMode: false }));
@@ -43,7 +44,10 @@ function renderPanel() {
 
 const panel = () => screen.findByRole('region', { name: 'Meu Tempo' });
 
+const openDays = async () => fireEvent.click(await screen.findByRole('button', { name: 'Dias da semana' }));
+
 beforeEach(() => {
+  localStorage.clear();
   vi.spyOn(api, 'getMyWeeklyTime').mockResolvedValue(weekOf(2 * 3600));
   vi.spyOn(api, 'getMyActiveTimer').mockResolvedValue(null);
   vi.spyOn(api, 'getDailyByTask').mockResolvedValue([]);
@@ -54,17 +58,31 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Meu Tempo no Início', () => {
-  it('mostra hoje, semana e meta sem nenhum clique', async () => {
+  it('mostra hoje, semana e meta numa faixa, com os dias recolhidos', async () => {
     renderPanel();
     const region = within(await panel());
-    expect(await region.findAllByText('2h00')).toHaveLength(2);
-    expect(region.getByText('de 8h00 (25%)')).toBeVisible();
-    expect(region.getByText('5h00')).toBeVisible();
-    expect(region.getByText('Meta diária: 8h00')).toBeVisible();
+    expect(await region.findByText(/Hoje/)).toHaveTextContent('Hoje 2h00 de 8h00 (25%)');
+    expect(region.getByText(/^Semana/)).toHaveTextContent('Semana 5h00');
     expect(region.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
-    expect(region.getByText('Nenhum cronômetro em andamento.')).toBeVisible();
-    expect(within(region.getByRole('list')).getAllByRole('button')).toHaveLength(7);
-    expect(region.getByRole('button', { name: `Ajustar ${formatDayLabel(today)}: 2h00` })).toHaveAttribute('aria-current', 'date');
+    expect(region.getByRole('group', { name: 'Cronômetro' })).toHaveTextContent('Nenhum cronômetro em andamento.');
+    expect(region.getByRole('button', { name: 'Dias da semana' })).toHaveAttribute('aria-expanded', 'false');
+    expect(region.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('abre os dias sob demanda e lembra se ficaram abertos ou recolhidos', async () => {
+    renderPanel();
+    await openDays();
+    const toggle = screen.getByRole('button', { name: 'Dias da semana' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(screen.getByRole('list')).getAllByRole('button')).toHaveLength(7);
+    expect(screen.getByRole('button', { name: `Ajustar ${formatDayLabel(today)}: 2h00` })).toHaveAttribute('aria-current', 'date');
+
+    cleanup();
+    renderPanel();
+    expect(await screen.findByRole('list', { name: 'Horas por dia da semana' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Dias da semana' }));
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(readHomePreferences().timeDaysOpen).toBe(false);
   });
 
   it('mostra o cronômetro em andamento e para por ali', async () => {
@@ -81,7 +99,7 @@ describe('Meu Tempo no Início', () => {
     expect(timer.getByText(/^00:01:\d{2}$/)).toBeVisible();
     fireEvent.click(timer.getByRole('button', { name: 'Parar cronômetro' }));
     await waitFor(() => expect(stop).toHaveBeenCalledWith('item-1'));
-    expect(await timer.findByText('Nenhum cronômetro em andamento.')).toBeVisible();
+    expect(await screen.findByText('Nenhum cronômetro em andamento.')).toBeVisible();
     await waitFor(() => expect(api.getMyWeeklyTime).toHaveBeenCalledTimes(2));
   });
 
@@ -91,6 +109,7 @@ describe('Meu Tempo no Início', () => {
       return null;
     });
     renderPanel();
+    await openDays();
     fireEvent.click(await screen.findByRole('button', { name: `Ajustar ${formatDayLabel(today)}: 2h00` }));
     const dialog = within(await screen.findByRole('dialog', { name: `Ajustar: ${formatDayLabel(today)}` }));
     fireEvent.change(await dialog.findByRole('combobox', { name: 'Tarefa' }), { target: { value: 'item-1' } });
@@ -101,7 +120,7 @@ describe('Meu Tempo no Início', () => {
       endedAt: new Date(`${today}T09:30:00-03:00`).toISOString(),
     })));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByText('de 8h00 (31%)')).toBeVisible();
+    expect(await screen.findByText(/de 8h00 \(31%\)/)).toBeVisible();
   });
 
   it('abre a semana completa e avisa quando o ajuste falha', async () => {
@@ -122,7 +141,7 @@ describe('Meu Tempo no Início', () => {
     renderPanel();
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar suas horas.');
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
-    expect(await screen.findByText('de 8h00 (25%)')).toBeVisible();
+    expect(await screen.findByText(/de 8h00 \(25%\)/)).toBeVisible();
   });
 
   it('formata minutos sem produzir 60 minutos', () => {

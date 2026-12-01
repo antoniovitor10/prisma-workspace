@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from 'styled-components';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../services/api';
 import { theme } from '../../styles/theme';
-import { readBoardPreferences, recordBoardOpened, resolveHomeBoard, setFavoriteBoard } from '../board/boardPreferences';
+import { homeBoardTabs, readBoardPreferences, recordBoardOpened, resolveHomeBoard, setFavoriteBoard } from '../board/boardPreferences';
 import { FavoriteBoardPanel } from './FavoriteBoardPanel';
 
 vi.mock('../board/useBoardRealtime', () => ({ useBoardRealtime: () => undefined }));
@@ -146,7 +146,7 @@ describe('quadro favorito no Início', () => {
 
   it('empate de uso vai para o mais recente e conteúdo inválido vira vazio', () => {
     const preferences = {
-      favoriteBoardId: null,
+      favoriteBoardId: null, homeBoardId: null, pickedBoardId: null,
       usage: {
         'board-1': { count: 2, lastOpenedAt: '2026-11-30T10:00:00.000Z' },
         'board-2': { count: 2, lastOpenedAt: '2026-11-29T10:00:00.000Z' },
@@ -154,6 +154,144 @@ describe('quadro favorito no Início', () => {
     };
     expect(resolveHomeBoard(boards, preferences).board?.id).toBe('board-1');
     localStorage.setItem('prisma_workspace_board_preferences:org-1:user-1', '{quebrado');
-    expect(readBoardPreferences()).toEqual({ favoriteBoardId: null, usage: {} });
+    expect(readBoardPreferences()).toEqual({ favoriteBoardId: null, usage: {}, homeBoardId: null, pickedBoardId: null });
+  });
+});
+
+describe('troca de quadro no Início', () => {
+  const manyBoards = [
+    ...boards,
+    { id: 'board-3', name: 'Quadro principal', projectId: 'project-1' },
+    { id: 'board-4', name: 'Quadro principal', projectId: 'project-2' },
+    { id: 'board-5', name: 'Homologação', projectId: 'project-2' },
+    { id: 'board-6', name: 'Infraestrutura', projectId: 'project-1' },
+  ];
+  const tabs = () => within(screen.getByRole('tablist', { name: 'Trocar quadro' })).getAllByRole('tab');
+  const tabTexts = () => tabs().map(tab => tab.textContent);
+  const shown = () => screen.getByRole('tab', { selected: true });
+
+  it('troca com um clique, mostra o projeto, mantém o favorito e lembra a visão', async () => {
+    setFavoriteBoard('board-2');
+    renderPanel();
+    await screen.findByRole('region', { name: 'Sustentação' });
+    expect(tabTexts()).toEqual(['Sustentação (favorito)Aplicativo', 'PlanejamentoPortal']);
+    expect(shown()).toHaveTextContent('Sustentação');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Planejamento/ }));
+    expect(await screen.findByRole('region', { name: 'Planejamento' })).toBeInTheDocument();
+    expect(shown()).toHaveTextContent('Planejamento');
+    expect(await screen.findByRole('tabpanel', { name: /Planejamento/ })).toBeInTheDocument();
+    expect(tabTexts()).toEqual(['Sustentação (favorito)Aplicativo', 'PlanejamentoPortal']);
+    expect(api.getBoardStages).toHaveBeenLastCalledWith('board-1');
+    // A estrela é do quadro exibido; o favorito não mudou.
+    expect(screen.getByRole('button', { name: 'Quadro favorito' })).toHaveAttribute('aria-pressed', 'false');
+    expect(readBoardPreferences().favoriteBoardId).toBe('board-2');
+
+    cleanup();
+    renderPanel();
+    expect(await screen.findByRole('region', { name: 'Planejamento' })).toBeInTheDocument();
+    expect(readBoardPreferences().favoriteBoardId).toBe('board-2');
+  });
+
+  it('a estrela marca o quadro exibido e desmarcar mantém a visão', async () => {
+    setFavoriteBoard('board-2');
+    renderPanel();
+    fireEvent.click(await screen.findByRole('tab', { name: /Planejamento/ }));
+    const star = screen.getByRole('button', { name: 'Quadro favorito' });
+    fireEvent.click(star);
+    expect(readBoardPreferences().favoriteBoardId).toBe('board-1');
+    expect(tabTexts()).toEqual(['Planejamento (favorito)Portal', 'SustentaçãoAplicativo']);
+    fireEvent.click(star);
+    expect(readBoardPreferences().favoriteBoardId).toBeNull();
+    expect(screen.getByRole('region', { name: 'Planejamento' })).toBeInTheDocument();
+  });
+
+  it('marcar favorito em outra tela volta a ser a visão do Início', async () => {
+    setFavoriteBoard('board-2');
+    renderPanel();
+    fireEvent.click(await screen.findByRole('tab', { name: /Planejamento/ }));
+    act(() => setFavoriteBoard('board-2'));
+    expect(await screen.findByRole('region', { name: 'Sustentação' })).toBeInTheDocument();
+  });
+
+  it('abas andam por setas, Home e End sem trocar o quadro até confirmar', async () => {
+    setFavoriteBoard('board-2');
+    renderPanel();
+    const first = await screen.findByRole('tab', { name: /Sustentação/ });
+    const second = screen.getByRole('tab', { name: /Planejamento/ });
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(second).toHaveAttribute('tabindex', '-1');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(second).toHaveFocus();
+    expect(shown()).toBe(first);
+    fireEvent.keyDown(second, { key: 'ArrowRight' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'End' });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: 'Home' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(second).toHaveFocus();
+    fireEvent.click(second);
+    expect(await screen.findByRole('region', { name: 'Planejamento' })).toBeInTheDocument();
+  });
+
+  it('outros quadros: busca sem acento, agrupa por projeto e a escolha entra nas abas', async () => {
+    vi.mocked(api.getBoards).mockResolvedValue(manyBoards);
+    setFavoriteBoard('board-2');
+    recordBoardOpened('board-1');
+    renderPanel();
+    await screen.findByRole('region', { name: 'Sustentação' });
+    expect(tabTexts()).toEqual([
+      'Sustentação (favorito)Aplicativo', 'PlanejamentoPortal', 'Quadro principalPortal', 'Quadro principalAplicativo',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Outros quadros' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Outros quadros' }));
+    expect(dialog.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['Aplicativo', 'Portal']);
+    expect(within(dialog.getByRole('region', { name: 'Portal' })).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Planejamento', 'Quadro principal', 'Infraestrutura']);
+    expect(dialog.getByRole('button', { name: /Sustentação/ })).toHaveAttribute('aria-current', 'true');
+
+    const search = dialog.getByRole('searchbox', { name: 'Buscar quadro ou projeto' });
+    fireEvent.change(search, { target: { value: 'nada disso' } });
+    expect(dialog.getByRole('status')).toHaveTextContent('Nenhum quadro encontrado.');
+    fireEvent.change(search, { target: { value: 'homologacao' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Homologação' }));
+
+    expect(await screen.findByRole('region', { name: 'Homologação' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const after = ['Sustentação (favorito)Aplicativo', 'PlanejamentoPortal', 'Quadro principalPortal', 'HomologaçãoAplicativo'];
+    expect(tabTexts()).toEqual(after);
+    // Voltar ao favorito não tira da faixa o quadro recém-escolhido.
+    fireEvent.click(screen.getByRole('tab', { name: /Sustentação/ }));
+    expect(tabTexts()).toEqual(after);
+    expect(readBoardPreferences().favoriteBoardId).toBe('board-2');
+  });
+
+  it('com um quadro só não há abas nem outros quadros', async () => {
+    vi.mocked(api.getBoards).mockResolvedValue([boards[1]]);
+    setFavoriteBoard('board-2');
+    renderPanel();
+    await screen.findByRole('region', { name: 'Sustentação' });
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Outros quadros' })).not.toBeInTheDocument();
+  });
+
+  it('dados antigos valem e visão inválida ou sem acesso volta ao favorito', () => {
+    const key = 'prisma_workspace_board_preferences:org-1:user-1';
+    localStorage.setItem(key, JSON.stringify({ favoriteBoardId: 'board-2', usage: { 'board-1': { count: 2, lastOpenedAt: '2026-11-30T10:00:00.000Z' } } }));
+    expect(resolveHomeBoard(boards, readBoardPreferences())).toMatchObject({ board: boards[1], isFavorite: true });
+    localStorage.setItem(key, JSON.stringify({ favoriteBoardId: 'board-2', usage: [], homeBoardId: 42, pickedBoardId: {} }));
+    expect(readBoardPreferences()).toEqual({ favoriteBoardId: 'board-2', usage: {}, homeBoardId: null, pickedBoardId: null });
+    localStorage.setItem(key, JSON.stringify({ favoriteBoardId: 'board-2', homeBoardId: 'excluido', pickedBoardId: 'excluido' }));
+    expect(resolveHomeBoard(boards, readBoardPreferences()).board?.id).toBe('board-2');
+    expect(homeBoardTabs(boards, readBoardPreferences(), 'board-2').map(board => board.id)).toEqual(['board-2', 'board-1']);
+    for (const invalid of ['null', '[]', '"texto"', '7']) {
+      localStorage.setItem(key, invalid);
+      expect(readBoardPreferences()).toEqual({ favoriteBoardId: null, usage: {}, homeBoardId: null, pickedBoardId: null });
+    }
   });
 });

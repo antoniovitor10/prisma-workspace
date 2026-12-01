@@ -54,6 +54,7 @@ import {
   Select,
   ToolbarButton,
   AddCardButton,
+  AddCardSlot,
   KanbanGrid,
   Column,
   ColumnHeader,
@@ -830,6 +831,9 @@ export const Kanban: React.FC = () => {
       setNewItemSprintId('');
       setShowItemModal(false);
       await loadBoardData(selectedBoardId);
+      // O card novo entra no topo: com a lista rolada, ele nasceria fora da vista.
+      const list = document.querySelector(`[data-stage-id="${targetStageIdForNewItem}"] [data-card-list]`);
+      if (list) list.scrollTop = 0;
     } catch (err) {
       alert((err as Error).message || 'Erro ao criar cartão');
     }
@@ -1455,7 +1459,20 @@ export const Kanban: React.FC = () => {
                     </ColumnSortControl>
                   </ColumnHeader>
 
-                  <CardList>
+                  {/* Fora da lista que rola: criar card não depende de quantos a coluna tem. */}
+                  <AddCardSlot>
+                    <AddCardButton
+                      onClick={() => {
+                        setTargetStageIdForNewItem(stage.id);
+                        setShowItemModal(true);
+                      }}
+                    >
+                      <Plus size={14} />
+                      <span>Novo Card</span>
+                    </AddCardButton>
+                  </AddCardSlot>
+
+                  <CardList data-card-list="">
                     {itemsInStage.map((item, itemIndex) => (
                       <Fragment key={item.id}>
                         {groupBy !== 'none' && (itemIndex === 0 || getGroupLabel(itemsInStage[itemIndex - 1]) !== getGroupLabel(item)) && (
@@ -1638,16 +1655,6 @@ export const Kanban: React.FC = () => {
                       </Card>
                       </Fragment>
                     ))}
-
-                    <AddCardButton
-                      onClick={() => {
-                        setTargetStageIdForNewItem(stage.id);
-                        setShowItemModal(true);
-                      }}
-                    >
-                      <Plus size={14} />
-                      <span>Novo Card</span>
-                    </AddCardButton>
                   </CardList>
                 </Column>
               );

@@ -45,9 +45,9 @@ test('Início mostra Meu Tempo sem clique, ajusta o dia e para o cronômetro', a
 
     const panel = myTime(page);
     await expect(panel).toContainText('de 8h00');
-    await expect(panel).toContainText('Meta diária: 8h00');
     await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h01 de 8h00');
     await expect(panel.getByRole('group', { name: 'Cronômetro' })).toHaveText('Nenhum cronômetro em andamento.');
+    await panel.getByRole('button', { name: 'Dias da semana' }).click();
     await expect(panel.getByRole('list', { name: 'Horas por dia da semana' }).getByRole('button')).toHaveCount(7);
     // Sem favorito nem uso, o Início orienta a escolher o quadro.
     await expect(page.getByRole('combobox', { name: 'Quadro favorito' })).toBeVisible();
