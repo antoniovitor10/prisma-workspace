@@ -39,7 +39,12 @@ public class CreateManualTimeEntryCommandHandler
 
         var entry = TimeEntry.Manual(
             request.WorkItemId, request.UserId, request.StartedAt, request.EndedAt, request.Note);
-        await _timeEntries.AddAsync(entry, cancellationToken);
-        return entry.ToDto();
+        return await _timeEntries.ExecuteExclusiveAsync(request.UserId, async ct =>
+        {
+            await TimeEntryOverlapGuard.EnsureFreeAsync(
+                request.UserId, request.StartedAt, request.EndedAt, null, _timeEntries, _projectAccess, _permissions, ct);
+            await _timeEntries.AddAsync(entry, ct);
+            return entry.ToDto();
+        }, cancellationToken);
     }
 }

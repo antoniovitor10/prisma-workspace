@@ -1,3 +1,4 @@
+using System.Data;
 using Prisma.Workspace.Application.Interfaces;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Infrastructure.Persistence;
@@ -15,6 +16,45 @@ public class TimeEntryRepository : ITimeEntryRepository
     public TimeEntryRepository(AppDbContext context)
     {
         _context = context;
+    }
+
+    public async Task<T> ExecuteExclusiveAsync<T>(
+        string userId,
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken = default)
+    {
+        // O provider em memória serve somente aos testes de regras, sem garantia de concorrência.
+        if (!_context.Database.IsRelational()) return await action(cancellationToken);
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted, cancellationToken);
+            // Trava a linha da pessoa: serializa só as horas dela, mesmo quando ainda não há apontamento.
+            await _context.Users.FromSqlInterpolated(
+                    $"SELECT * FROM [AspNetUsers] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {userId}")
+                .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
+            var result = await action(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        });
+    }
+
+    public async Task<IReadOnlyList<TimeEntry>> GetOverlappingAsync(
+        string userId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.TimeEntries
+            .AsNoTracking()
+            .Include(t => t.WorkItem).ThenInclude(w => w.Board)
+            .Where(t => t.UserId == userId && t.StartedAt < to
+                && (t.EndedAt == null || (t.EndedAt > from && t.EndedAt > t.StartedAt)))
+            .OrderBy(t => t.StartedAt)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<TimeEntry?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
