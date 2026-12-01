@@ -7,6 +7,18 @@ namespace Prisma.Workspace.Application.Interfaces;
 /// </summary>
 public interface ITimeEntryRepository
 {
+    /// <summary>
+    /// Executa leitura, validação e gravação dos apontamentos da pessoa numa transação só, uma de cada vez por
+    /// pessoa: duas gravações simultâneas não passam as duas pela verificação de sobreposição.
+    /// </summary>
+    Task<T> ExecuteExclusiveAsync<T>(string userId, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Apontamentos da pessoa que ocupam algum instante de [from, to), com tarefa e quadro, do mais antigo ao mais
+    /// novo. Cronômetro em andamento ocupa do início em diante; projeto arquivado também conta.
+    /// </summary>
+    Task<IReadOnlyList<TimeEntry>> GetOverlappingAsync(string userId, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
+
     Task<TimeEntry?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<TimeEntry?> GetRunningByUserAsync(string userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<TimeEntry>> GetByWorkItemIdAsync(Guid workItemId, CancellationToken cancellationToken = default);

@@ -228,17 +228,142 @@ test('L08 relatório do membro não deve expor horas de pessoa ou projeto sem ac
 });
 
 test('L08 períodos: apontamento sobreposto deve ser recusado sem aumentar o total', async ({ page, request }) => {
-  let evidence: { status: number; count: number; seconds: number } | undefined;
   await withTimeFactory(page, request, async f => {
     const task = await f.task(); await f.manual(task.id, '2026-10-12T09:00:00-03:00', '2026-10-12T09:01:01-03:00');
     const refused = await f.api('/api/TimeEntries/manual', 'POST', {
       workItemId: task.id, startedAt: '2026-10-12T09:00:30-03:00', endedAt: '2026-10-12T09:01:30-03:00',
     });
-    evidence = { status: refused.status(), count: (await entries(f, task.id)).length, seconds: (await total(f, task.id)).totalSeconds };
+    const evidence = { status: refused.status(), count: (await entries(f, task.id)).length, seconds: (await total(f, task.id)).totalSeconds };
+    expect(evidence).toEqual({ status: 400, count: 1, seconds: 61 });
+    expect((await refused.json()).detail).toContain(`"${task.title}", de 12/10/2026 09:00 às 09:01:01.`);
   });
-  // Gap 2 aprovado em SPEC-TIME-TRACKING: handler manual não procura períodos sobrepostos.
-  test.fail(true, 'SPEC-TIME-TRACKING: sobreposição aceita e total contado duas vezes.');
-  expect(evidence).toEqual({ status: 400, count: 1, seconds: 61 });
+});
+
+test('L08 períodos: conflito no lançamento manual aparece junto ao campo e o horário vizinho é aceito', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const task = await f.task(); const other = await f.task();
+    await f.manual(other.id, '2026-10-12T09:00:00-03:00', '2026-10-12T10:00:00-03:00');
+    await openTask(page, f, task.id);
+    const start = drawer(page).getByLabel('Início do apontamento', { exact: true });
+    const end = drawer(page).getByLabel('Fim do apontamento', { exact: true });
+    const submit = async () => {
+      const response = responseTo(page, 'POST', '/api/TimeEntries/manual');
+      await drawer(page).getByRole('button', { name: 'Registrar manualmente', exact: true }).click();
+      return (await response).status();
+    };
+    await start.fill('2026-10-12T09:59'); await end.fill('2026-10-12T10:30');
+    expect(await submit()).toBe(400);
+    await expect(drawer(page).getByRole('alert')).toHaveText(`Este período se sobrepõe ao seu apontamento na tarefa "${other.title}", `
+      + 'de 12/10/2026 09:00 às 10:00. Escolha outro horário ou corrija esse apontamento.');
+    await expect(start).toHaveAttribute('aria-invalid', 'true');
+    await expect(end).toHaveValue('2026-10-12T10:30');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await entries(f, task.id)).toEqual([]);
+
+    await start.fill('2026-10-12T10:00');
+    expect(await submit()).toBe(201);
+    await expect(drawer(page).getByRole('alert')).toHaveCount(0);
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 1800 });
+  });
+});
+
+test('L08 períodos: corrigir não conflita consigo, recusa invadir outro e conserva o registro', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const date = await today(page); const task = await f.task(); const other = await f.task();
+    const entry = await f.manual(task.id, `${date}T09:00:00-03:00`, `${date}T09:10:00-03:00`);
+    await f.manual(other.id, `${date}T09:30:00-03:00`, `${date}T09:40:00-03:00`);
+    const modal = await openDay(page, f, date);
+    const row = modal.locator('article').filter({ hasText: '09:10:00' });
+    await row.getByRole('button', { name: /^Alterar apontamento/ }).click();
+    const save = async (end: string) => {
+      await modal.getByLabel('Novo fim', { exact: true }).fill(`${date}T${end}`);
+      const saved = responseTo(page, 'PUT', `/api/TimeEntries/${entry.id}`);
+      await modal.getByRole('button', { name: 'Salvar apontamento', exact: true }).click();
+      return (await saved).status();
+    };
+    expect(await save('09:31')).toBe(400);
+    await expect(modal.getByRole('alert')).toContainText(`"${other.title}", de ${date.split('-').reverse().join('/')} 09:30 às 09:40.`);
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 600 });
+    expect(await save('09:30')).toBe(200);
+    await expect(modal).toContainText('0h30');
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 1800 });
+  });
+});
+
+test('L08 períodos: ajuste do dia sugere horário livre e avisa quando o escolhido conflita', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const date = await today(page); const task = await f.task();
+    await f.manual(task.id, `${date}T00:00:00-03:00`, `${date}T00:01:00-03:00`);
+    const modal = await openDay(page, f, date);
+    await expect(modal).toContainText('0h01');
+    await modal.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption(task.id);
+    await modal.getByRole('spinbutton', { name: 'Minutos a adicionar' }).fill('5');
+    const start = modal.getByLabel('Início (horário de Brasília)', { exact: true });
+    await start.fill('00:00');
+    const refused = responseTo(page, 'POST', '/api/TimeEntries/manual');
+    await modal.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    expect((await refused).status()).toBe(400);
+    await expect(modal.getByRole('alert')).toContainText(`"${task.title}", de ${date.split('-').reverse().join('/')} 00:00 às 00:01.`);
+    await expect(start).toHaveAttribute('aria-invalid', 'true');
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 60 });
+    await start.fill('00:01');
+    const created = responseTo(page, 'POST', '/api/TimeEntries/manual');
+    await modal.getByRole('button', { name: 'Adicionar', exact: true }).click();
+    expect((await created).status()).toBe(201);
+    expect(await total(f, task.id)).toMatchObject({ totalSeconds: 360 });
+  });
+});
+
+test('L08 períodos: cronômetro em andamento recusa manual por cima e parar conserva as horas', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const task = await f.task(); const other = await f.task();
+    const timer = await f.start(task.id); const started = Date.parse(timer.startedAt);
+    const post = (from: number, to: number) => f.api('/api/TimeEntries/manual', 'POST', {
+      workItemId: other.id, startedAt: new Date(from).toISOString(), endedAt: new Date(to).toISOString() });
+    const refused = await post(started - 60_000, started + 60_000);
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).detail).toContain(`cronômetro em andamento na tarefa "${task.title}"`);
+    expect((await post(started - 60_000, started)).status()).toBe(201);
+    const switched = await f.start(other.id);
+    const previous = (await entries(f, task.id))[0];
+    expect(previous.id).toBe(timer.id);
+    expect(Date.parse(previous.endedAt!)).toBeLessThanOrEqual(Date.parse(switched.startedAt));
+    await openTask(page, f, other.id);
+    exactInterval(await toggle(page, 'stop'));
+    expect(await entries(f, other.id)).toHaveLength(2);
+  });
+});
+
+test('L08 períodos: cronômetro não inicia dentro de apontamento e a tela explica', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const task = await f.task(); const other = await f.task(); const now = Date.now();
+    await f.manual(other.id, new Date(now - 600_000).toISOString(), new Date(now + 600_000).toISOString());
+    await openTask(page, f, task.id);
+    const response = responseTo(page, 'POST', '/api/TimeEntries/start');
+    await drawer(page).getByRole('button', { name: 'Iniciar cronômetro', exact: true }).click();
+    expect((await response).status()).toBe(400);
+    await expect(drawer(page).getByRole('alert')).toContainText(`O horário atual se sobrepõe ao seu apontamento na tarefa "${other.title}"`);
+    expect((await f.api('/api/TimeEntries/running')).status()).toBe(204);
+    expect(await entries(f, task.id)).toEqual([]);
+  });
+});
+
+test('L08 períodos: gravações simultâneas só deixam uma passar; outra pessoa não conflita', async ({ page, request }) => {
+  await withTimeFactory(page, request, async f => {
+    const tasks = [await f.task(), await f.task()]; const person = await f.boards.member();
+    const body = (id: string) => ({ workItemId: id, startedAt: '2026-10-12T09:00:00-03:00', endedAt: '2026-10-12T10:00:00-03:00' });
+    const statuses = await Promise.all(Array.from({ length: 8 }, async (_, index) =>
+      (await f.api('/api/TimeEntries/manual', 'POST', body(tasks[index % 2].id))).status()));
+    expect(statuses.sort()).toEqual([201, ...Array<number>(7).fill(400)]);
+    expect((await entries(f, tasks[0].id)).length + (await entries(f, tasks[1].id)).length).toBe(1);
+    expect((await f.boards.api('/api/TimeEntries/manual', 'POST', body(tasks[0].id), person)).status()).toBe(201);
+
+    const timers = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+      f.api('/api/TimeEntries/start', 'POST', { workItemId: tasks[index % 2].id })));
+    expect(timers.map(response => response.status())).toEqual(Array<number>(6).fill(200));
+    const open = [...await entries(f, tasks[0].id), ...await entries(f, tasks[1].id)].filter(entry => entry.endedAt === null);
+    expect(open).toHaveLength(1);
+  });
 });
 
 test('L08 Brasília: diário divide o intervalo na meia-noite local', async ({ page, request }) => {

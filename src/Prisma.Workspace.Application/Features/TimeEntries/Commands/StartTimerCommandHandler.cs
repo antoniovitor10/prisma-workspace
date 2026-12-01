@@ -41,21 +41,20 @@ public class StartTimerCommandHandler : IRequestHandler<StartTimerCommand, TimeE
             item, request.UserId, ProjectRole.Member, PlatformPermission.Edit,
             _projectAccess, _permissions, cancellationToken);
 
-        var running = await _timeEntries.GetRunningByUserAsync(request.UserId, cancellationToken);
-        if (running is not null)
+        return await _timeEntries.ExecuteExclusiveAsync(request.UserId, async ct =>
         {
-            if (running.WorkItemId == request.WorkItemId) return running.ToDto();
+            var running = await _timeEntries.GetRunningByUserAsync(request.UserId, ct);
+            if (running?.WorkItemId == request.WorkItemId) return running.ToDto();
 
-            var tracked = await _timeEntries.GetByIdAsync(running.Id, cancellationToken);
-            if (tracked is not null)
-            {
-                tracked.Encerrar();
-                await _timeEntries.UpdateAsync(tracked, cancellationToken);
-            }
-        }
+            var now = DateTimeOffset.UtcNow;
+            await TimeEntryOverlapGuard.EnsureTimerCanStartAsync(
+                request.UserId, now, _timeEntries, _projectAccess, _permissions, ct);
+            if (running is not null && await _timeEntries.GetByIdAsync(running.Id, ct) is { } tracked)
+                await RunningTimerCloser.CloseAsync(tracked, now, null, _timeEntries, ct);
 
-        var entry = TimeEntry.IniciarAgora(request.WorkItemId, request.UserId, request.Note);
-        await _timeEntries.AddAsync(entry, cancellationToken);
-        return entry.ToDto();
+            var entry = TimeEntry.IniciarAgora(request.WorkItemId, request.UserId, request.Note, now);
+            await _timeEntries.AddAsync(entry, ct);
+            return entry.ToDto();
+        }, cancellationToken);
     }
 }
