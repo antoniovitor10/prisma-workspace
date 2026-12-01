@@ -10,6 +10,9 @@ public static class TimeTrackingDay
     }
     public static DateOnly Date(DateTimeOffset instant) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Zone).DateTime);
 
+    /// <summary>Instante no horário de Brasília, para apresentar em mensagens.</summary>
+    public static DateTimeOffset Local(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone);
+
     /// <summary>Segundos do intervalo que pertencem ao recorte, sem duplicar frações nas fronteiras.</summary>
     public static int SecondsInRange(DateTimeOffset startedAt, DateTimeOffset endedAt,
         DateTimeOffset from, DateTimeOffset to)

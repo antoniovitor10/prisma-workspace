@@ -75,3 +75,15 @@ it.each([
   show(data, own);
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
+
+it('mostra o conflito de horário junto aos campos da correção e mantém o que foi digitado', async () => {
+  vi.spyOn(api, 'updateTimeEntry').mockRejectedValue(new Error('Este período se sobrepõe a outro apontamento seu.'));
+  show();
+  fireEvent.click(screen.getByRole('button', { name: /^Alterar apontamento/ }));
+  fireEvent.change(screen.getByLabelText('Novo fim'), { target: { value: '2026-10-16T16:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Este período se sobrepõe a outro apontamento seu.');
+  expect(screen.getByLabelText('Novo fim')).toBeInvalid();
+  expect(screen.getByLabelText('Novo fim')).toHaveAccessibleDescription('Este período se sobrepõe a outro apontamento seu.');
+  expect(screen.getByLabelText('Novo fim')).toHaveValue('2026-10-16T16:00');
+});

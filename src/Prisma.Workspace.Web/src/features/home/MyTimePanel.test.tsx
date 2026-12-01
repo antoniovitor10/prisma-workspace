@@ -114,6 +114,7 @@ describe('Meu Tempo no Início', () => {
     const dialog = within(await screen.findByRole('dialog', { name: `Ajustar: ${formatDayLabel(today)}` }));
     fireEvent.change(await dialog.findByRole('combobox', { name: 'Tarefa' }), { target: { value: 'item-1' } });
     fireEvent.change(dialog.getByRole('spinbutton', { name: 'Minutos a adicionar' }), { target: { value: '30' } });
+    fireEvent.change(dialog.getByLabelText('Início (horário de Brasília)'), { target: { value: '09:00' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Adicionar' }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
       workItemId: 'item-1', startedAt: new Date(`${today}T09:00:00-03:00`).toISOString(),
@@ -121,6 +122,32 @@ describe('Meu Tempo no Início', () => {
     })));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText(/de 8h00 \(31%\)/)).toBeVisible();
+  });
+
+  it('sugere o primeiro horário livre do dia e mostra o conflito junto ao campo', async () => {
+    const yesterday = addDays(today, -1);
+    vi.mocked(api.getDailyByTask).mockResolvedValue([{ workItemId: 'item-1', title: 'Corrigir login', seconds: 3600, entries: [{
+      id: 'entry-1', startedAt: `${yesterday}T09:00:00-03:00`, endedAt: `${yesterday}T10:00:00-03:00`, durationSeconds: 3600,
+    }] }]);
+    const create = vi.spyOn(api, 'createManualTimeEntry').mockRejectedValue(new Error('Este período se sobrepõe a outro apontamento seu.'));
+    renderPanel();
+    await openDays();
+    fireEvent.click(await screen.findByRole('button', { name: `Ajustar ${formatDayLabel(yesterday)}: 3h00` }));
+    const dialog = within(await screen.findByRole('dialog', { name: `Ajustar: ${formatDayLabel(yesterday)}` }));
+    const start = await dialog.findByLabelText('Início (horário de Brasília)');
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Tarefa' }), { target: { value: 'item-1' } });
+    fireEvent.change(dialog.getByRole('spinbutton', { name: 'Minutos a adicionar' }), { target: { value: '30' } });
+    await waitFor(() => expect(start).toHaveValue('10:00'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      startedAt: new Date(`${yesterday}T10:00:00-03:00`).toISOString(),
+    })));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Este período se sobrepõe a outro apontamento seu.');
+    expect(start).toBeInvalid();
+    expect(start).toHaveAccessibleDescription('Este período se sobrepõe a outro apontamento seu.');
+    // A mensagem é do ajuste: não aparece na aba de justificativa.
+    fireEvent.click(dialog.getByRole('button', { name: 'Justificar o dia' }));
+    expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('abre a semana completa e avisa quando o ajuste falha', async () => {

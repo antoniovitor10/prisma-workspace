@@ -85,3 +85,29 @@ it('identifica visualmente o início e o fim do apontamento manual', async () =>
   }
   await screen.findByText('Nenhum cronômetro ativo nesta sessão.');
 });
+
+it('mostra o conflito de horário junto aos campos do lançamento manual', async () => {
+  vi.spyOn(api, 'getTimeEntriesByWorkItem').mockResolvedValue([]);
+  vi.spyOn(api, 'getAssignableUsers').mockResolvedValue([]);
+  vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue(null);
+  const message = 'Este período se sobrepõe ao seu apontamento na tarefa "Corrigir login", de 16/10/2026 09:00 às 10:00.';
+  const create = vi.spyOn(api, 'createManualTimeEntry').mockRejectedValueOnce(new Error(message)).mockResolvedValue(undefined);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}><ThemeProvider theme={theme}><TaskTimePanel workItemId="atual" realizedHours={0}/></ThemeProvider></QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('Início do apontamento'), { target: { value: '2026-10-16T09:30' } });
+  fireEvent.change(screen.getByLabelText('Fim do apontamento'), { target: { value: '2026-10-16T10:30' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar manualmente' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  for (const label of ['Início do apontamento', 'Fim do apontamento']) {
+    expect(screen.getByLabelText(label)).toBeInvalid();
+    expect(screen.getByLabelText(label)).toHaveAccessibleDescription(message);
+  }
+  expect(screen.getByLabelText('Fim do apontamento')).toHaveValue('2026-10-16T10:30');
+
+  const submit = screen.getByRole('button', { name: 'Registrar manualmente' });
+  await waitFor(() => expect(submit).not.toHaveAttribute('aria-busy', 'true'));
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText('Início do apontamento')).toBeValid();
+});

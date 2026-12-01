@@ -53,6 +53,8 @@ export function TimeEntryRow({ entry, author, own, onChanged }: Props) {
   const [error, setError] = useState('');
   const period = `${formatDateTime(entry.startedAt)} — ${entry.endedAt ? formatDateTime(entry.endedAt) : 'em andamento'}`;
   const editable = own && Boolean(entry.endedAt);
+  const errorId = `time-entry-error-${entry.id}`;
+  const invalid = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
 
   const open = (next: 'edit' | 'delete') => {
     setError('');
@@ -96,8 +98,8 @@ export function TimeEntryRow({ entry, author, own, onChanged }: Props) {
       </Actions>
     </Line>
     {mode === 'edit' && <Form onSubmit={save}>
-      <label>Novo início<input type="datetime-local" required value={start} onChange={event => setStart(event.target.value)} /></label>
-      <label>Novo fim<input type="datetime-local" required value={end} onChange={event => setEnd(event.target.value)} /></label>
+      <label>Novo início<input type="datetime-local" required value={start} {...invalid} onChange={event => setStart(event.target.value)} /></label>
+      <label>Novo fim<input type="datetime-local" required value={end} {...invalid} onChange={event => setEnd(event.target.value)} /></label>
       <Actions>
         <Action type="button" disabled={saving} onClick={() => setMode('view')}>Cancelar</Action>
         <Action as={ActionButton} $primary type="submit" loading={saving} loadingLabel="Salvando apontamento">Salvar apontamento</Action>
@@ -111,7 +113,7 @@ export function TimeEntryRow({ entry, author, own, onChanged }: Props) {
           onClick={() => run(() => api.deleteTimeEntry(entry.id))}>Confirmar exclusão</Action>
       </Actions>
     </Line>}
-    {error && <ErrorText role="alert">{error}</ErrorText>}
+    {error && <ErrorText id={errorId} role="alert">{error}</ErrorText>}
   </Root>;
 }
 

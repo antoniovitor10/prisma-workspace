@@ -29,6 +29,15 @@ Evidência: controle positivo persistido; assert final exige lista vazia de proj
 
 Um intervalo 09:00:00–09:01:01 de Brasília grava 61 segundos. Outro 09:00:30–09:01:30 do mesmo usuário/tarefa retorna 201: dois registros e total de 121 segundos. O contrato exige recusa e conservação de um registro/61 segundos. Gap 2 já documentado na spec; CreateManualTimeEntryCommandHandler não consulta os períodos existentes. Produto não corrigido.
 
+**Corrigido em 2026-12-01** (a marca test.fail saiu do teste). Como ficou:
+
+- Lançar ou corrigir por cima de outro apontamento da mesma pessoa, em qualquer projeto da organização (arquivado também), responde 400 e nada é gravado. Fim igual ao início do próximo é permitido; pessoas diferentes não conflitam.
+- Correção: só o tempo acrescentado é verificado. Apontamento antigo já sobreposto continua editável para diminuir a sobreposição ou mudar a observação.
+- Cronômetro em andamento ocupa do início em diante: lançamento que termina depois do início dele é recusado. Iniciar dentro de um apontamento já lançado é recusado e o cronômetro anterior continua; trocar de tarefa encerra o anterior no mesmo instante.
+- Parar nunca falha por sobreposição. Se houver apontamento no meio do período (lançado para um horário futuro antes de o cronômetro começar, ou anterior a esta regra), o cronômetro fica só com os trechos livres: o primeiro no próprio registro e os demais em novos registros da mesma tarefa. Se não sobrar trecho livre, fecha com duração zero.
+- A mensagem diz a tarefa e o horário (Brasília) só quando a pessoa ainda pode ver a tarefa.
+- Concorrência: leitura, verificação e gravação na mesma transação, com a linha da pessoa travada, como na criação de organização.
+
 ### Meia-noite de Brasília mal distribuída
 
 Intervalo 2026-10-12 23:59:30 até 2026-10-13 00:00:30, UTC-03:00: total correto de 60 segundos. Diário devolve [0,60] e semana [60,0]; o contrato exige [30,30] em ambas as projeções. GetMyDailyByTaskQueryHandler usa limites UTC, e GetMyWeeklyTimeQueryHandler atribui todo o intervalo ao dia inicial. Gaps 3/4 da spec; produto não corrigido.
