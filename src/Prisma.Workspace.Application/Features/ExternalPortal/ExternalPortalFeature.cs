@@ -134,6 +134,16 @@ internal static class ExternalPortalMapper
                 .ToList());
     }
 
+    /// <summary>Visão do solicitante logado: sem triagem, roteamento nem responsáveis (D28).</summary>
+    public static ExternalRequestDto MapRequester(ExternalRequest request)
+        => MapInternal(request) with
+        {
+            ProjectId = request.ExternalPortal.ProjectId, ProjectKey = request.ExternalPortal.Project.Key,
+            ProjectName = request.ExternalPortal.Project.Name, BoardId = request.ExternalPortal.BoardId,
+            Priority = Priority.Medium, ResponsibleId = null, TeamId = null, StageId = null,
+            TriageEvents = []
+        };
+
     public static PublicExternalRequestDto MapPublic(ExternalRequest request)
     {
         var workItem = request.WorkItem;
@@ -487,10 +497,27 @@ public class GetInternalExternalRequestsQueryHandler
 {
     private readonly IExternalPortalRepository _portals;
     private readonly IProjectAccessService _access;
-    public GetInternalExternalRequestsQueryHandler(IExternalPortalRepository portals, IProjectAccessService access)
-        => (_portals, _access) = (portals, access);
+    private readonly IOrganizationContext _organization;
+    private readonly IOrganizationRepository _organizations;
+    private readonly IUserDirectory _users;
+    public GetInternalExternalRequestsQueryHandler(
+        IExternalPortalRepository portals, IProjectAccessService access, IOrganizationContext organization,
+        IOrganizationRepository organizations, IUserDirectory users)
+        => (_portals, _access, _organization, _organizations, _users)
+            = (portals, access, organization, organizations, users);
     public async Task<IReadOnlyList<ExternalRequestDto>> Handle(GetInternalExternalRequestsQuery request, CancellationToken ct)
     {
+        var member = _organization.OrganizationId is { } organizationId
+            ? await _organizations.GetMemberAsync(organizationId, request.ActorId, ct) : null;
+        if (member is { IsActive: true, Role: OrganizationRole.ExternalRequester })
+        {
+            // O solicitante externo vê as próprias solicitações e só elas, mesmo que participe de um projeto.
+            var email = (await _users.GetByIdAsync(request.ActorId, ct))?.Email;
+            var own = await _portals.GetRequestsByRequesterAsync(request.ActorId,
+                string.IsNullOrWhiteSpace(email) ? null : PortalSecurity.NormalizeEmail(email), ct);
+            return own.Select(ExternalPortalMapper.MapRequester).ToList();
+        }
+
         var requests = await _portals.GetRequestsAsync(ct);
         var allowedProjects = new HashSet<Guid>();
         foreach (var projectId in requests.SelectMany(x => new[]

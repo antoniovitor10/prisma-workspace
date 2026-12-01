@@ -19,6 +19,9 @@ public interface IExternalPortalRepository
         CancellationToken cancellationToken = default);
     Task<ExternalRequest?> GetRequestByProtocolAsync(string protocol, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ExternalRequest>> GetRequestsAsync(CancellationToken cancellationToken = default);
+    /// <summary>Solicitações da organização atual abertas pela própria pessoa (usuário ou e-mail do solicitante).</summary>
+    Task<IReadOnlyList<ExternalRequest>> GetRequestsByRequesterAsync(string userId, string? email,
+        CancellationToken cancellationToken = default);
     Task<ExternalPortalInvitation?> GetInvitationAsync(Guid portalId, string email, string tokenHash,
         CancellationToken cancellationToken = default);
     Task<ExternalPortalVerification?> GetVerificationAsync(Guid portalId, string email, string codeHash,
@@ -50,6 +53,9 @@ public interface IPortalEmailSender
         CancellationToken cancellationToken = default);
     Task<bool> SendInformationRequestedAsync(
         string email, string portalName, string protocol, string message, string trackingPath,
+        CancellationToken cancellationToken = default);
+    Task<bool> SendRequestRejectedAsync(
+        string email, string portalName, string protocol, string reason, string trackingPath,
         CancellationToken cancellationToken = default);
     Task<bool> SendPublicReplyAsync(
         string email, string portalName, string protocol, string message, string trackingPath,

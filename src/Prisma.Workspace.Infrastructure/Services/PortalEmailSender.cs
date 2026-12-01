@@ -42,7 +42,7 @@ public class PortalEmailSender : IPortalEmailSender, IApplicationEmailSender
         string? confirmationMessage,
         CancellationToken cancellationToken = default)
         => SendAsync(email, $"Solicitação {protocol} recebida — {portalName}",
-            $"{confirmationMessage ?? "Recebemos sua solicitação."}\n\nProtocolo: {protocol}\nChave de acompanhamento: {accessKey}\nAcompanhamento: {trackingPath}",
+            $"{confirmationMessage ?? "Recebemos sua solicitação."}\n\nProtocolo: {protocol}\nChave de acompanhamento: {accessKey}\nAcompanhamento: {AbsoluteLink(trackingPath)}",
             cancellationToken);
 
     public Task<bool> SendInformationRequestedAsync(
@@ -53,7 +53,18 @@ public class PortalEmailSender : IPortalEmailSender, IApplicationEmailSender
         string trackingPath,
         CancellationToken cancellationToken = default)
         => SendAsync(email, $"Mais informações necessárias — {protocol}",
-            $"A equipe de {portalName} solicitou mais informações:\n\n{message}\n\nResponda em: {trackingPath}",
+            $"A equipe de {portalName} solicitou mais informações:\n\n{message}\n\nResponda em: {AbsoluteLink(trackingPath)}",
+            cancellationToken);
+
+    public Task<bool> SendRequestRejectedAsync(
+        string email,
+        string portalName,
+        string protocol,
+        string reason,
+        string trackingPath,
+        CancellationToken cancellationToken = default)
+        => SendAsync(email, $"Solicitação recusada — {protocol}",
+            $"A equipe de {portalName} recusou sua solicitação.\n\nJustificativa: {reason}\n\nAcompanhe em: {AbsoluteLink(trackingPath)}",
             cancellationToken);
 
     public Task<bool> SendPublicReplyAsync(
@@ -64,8 +75,11 @@ public class PortalEmailSender : IPortalEmailSender, IApplicationEmailSender
         string trackingPath,
         CancellationToken cancellationToken = default)
         => SendAsync(email, $"Nova resposta — {protocol}",
-            $"A equipe de {portalName} respondeu à sua solicitação:\n\n{message}\n\nAcompanhe e responda em: {trackingPath}",
+            $"A equipe de {portalName} respondeu à sua solicitação:\n\n{message}\n\nAcompanhe e responda em: {AbsoluteLink(trackingPath)}",
             cancellationToken);
+
+    private string AbsoluteLink(string path)
+        => (_configuration["FrontendBaseUrl"] ?? "http://localhost:5173").TrimEnd('/') + path;
 
     private bool HasSmtpConfiguration()
     {

@@ -17,7 +17,7 @@ mail_app=prisma-ci-mail-$suffix
 runner=prisma-ci-browser-$suffix
 # GitHub falso do modo consulta do método (HU-0002): o próprio teste o sobe dentro do runner; a API o alcança pela rede.
 github_fake_port=18748
-# SMTP falso da recuperação de senha e da confirmação de e-mail: só a instância com e-mail (banco próprio) o usa, e quem o sobe é o teste, no runner.
+# SMTP falso da recuperação de senha, da confirmação de e-mail e dos avisos do portal: só a instância com e-mail (banco próprio) o usa, e quem o sobe é o teste, no runner.
 smtp_fake_port=18749
 cleanup() {
   docker rm -f "$runner" "$mail_app" "$app" "$database" >/dev/null 2>&1 || true
@@ -62,7 +62,7 @@ for attempt in $(seq 1 90); do
   sleep 2
 done
 [[ $ready == true ]] || { echo 'API E2E não ficou pronta.' >&2; exit 1; }
-if [[ -z "$E2E_TEST_FILE" || "$E2E_TEST_FILE" =~ ^e2e/(password-reset|email-confirmation)\.spec\.ts$ ]]; then
+if [[ -z "$E2E_TEST_FILE" || "$E2E_TEST_FILE" =~ ^e2e/(password-reset|email-confirmation|portal-notices)\.spec\.ts$ ]]; then
   export ConnectionStrings__DefaultConnection="Server=$database,1433;Database=DetranKanban_E2E_Mail;User Id=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
   docker run -d --name "$mail_app" --network "$network" \
     -e ConnectionStrings__DefaultConnection -e Jwt__Key -e Seed__DemoPassword \
