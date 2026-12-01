@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -32,7 +33,7 @@ public class LinkWikiTaskCommandHandler : IRequestHandler<LinkWikiTaskCommand, W
 
     public async Task<WikiTaskLinkDto> Handle(LinkWikiTaskCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var item = await _wiki.GetProjectWorkItemByNumberAsync(request.WorkItemNumber, request.ProjectId, ct)
             ?? throw new DomainException("Tarefa não encontrada neste projeto.");
@@ -58,7 +59,7 @@ public class UnlinkWikiTaskCommandHandler : IRequestHandler<UnlinkWikiTaskComman
 
     public async Task<Unit> Handle(UnlinkWikiTaskCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var link = await _wiki.GetLinkAsync(request.PageId, request.WorkItemId, ct);
         if (link is not null)

@@ -1,5 +1,6 @@
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -64,7 +65,7 @@ public class ApplyExternalRequestTriageCommandHandler
             ?? throw new NaoEncontradoException("Solicitação");
         var item = externalRequest.WorkItem;
         var currentProjectId = item.Board.ProjectId;
-        await _access.EnsureAtLeastAsync(currentProjectId, request.ActorId, ProjectRole.Member, ct);
+        await _access.EnsureCanAsync(currentProjectId, request.ActorId, ProjectCapability.AnswerRequests, ct);
         var currentProject = await _projects.GetByIdWithMembersAsync(currentProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
 
@@ -224,7 +225,7 @@ public class ApplyExternalRequestTriageCommandHandler
     {
         DomainException.Garantir(request.ProjectId.HasValue && request.BoardId.HasValue,
             "Informe o projeto e o quadro de destino.");
-        await _access.EnsureAtLeastAsync(request.ProjectId!.Value, request.ActorId, ProjectRole.Member, ct);
+        await _access.EnsureCanAsync(request.ProjectId!.Value, request.ActorId, ProjectCapability.AnswerRequests, ct);
         var project = await _projects.GetByIdWithMembersAsync(request.ProjectId.Value, ct)
             ?? throw new NaoEncontradoException("Projeto de destino");
         DomainException.Garantir(!project.IsArchived, "O projeto de destino está arquivado.");

@@ -1,6 +1,7 @@
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
 using Prisma.Workspace.Application.Features.Workflow;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -29,17 +30,34 @@ public record ProjectDto(
     IReadOnlyList<ProjectMemberDto>? Members = null,
     IReadOnlyList<ProjectTagDto>? Tags = null,
     IReadOnlyList<ProjectCustomFieldDto>? CustomFields = null,
-    Guid? DefaultBoardId = null);
+    Guid? DefaultBoardId = null,
+    bool CanCreateTasks = false,
+    bool CanManageProject = false);
 
 public record GetProjectsQuery(string UserId, bool IncludeArchived = false) : IRequest<IReadOnlyList<ProjectDto>>;
 
 public class GetProjectsQueryHandler : IRequestHandler<GetProjectsQuery, IReadOnlyList<ProjectDto>>
 {
     private readonly IProjectRepository _projects;
-    public GetProjectsQueryHandler(IProjectRepository projects) => _projects = projects;
+    private readonly IProjectAccessService _access;
+    public GetProjectsQueryHandler(IProjectRepository projects, IProjectAccessService access)
+        => (_projects, _access) = (projects, access);
 
     public async Task<IReadOnlyList<ProjectDto>> Handle(GetProjectsQuery request, CancellationToken ct)
-        => (await _projects.GetForUserAsync(request.UserId, request.IncludeArchived, ct)).Select(Map).ToList();
+    {
+        // O vínculo não basta: o perfil geral também precisa permitir ver o projeto.
+        var linked = await _projects.GetForUserAsync(request.UserId, request.IncludeArchived, ct);
+        var visible = await _access.GetAccessibleProjectIdsAsync(linked.Select(x => x.Id), request.UserId, ct);
+        var creatable = await _access.GetProjectIdsWithAsync(
+            visible, request.UserId, ProjectCapability.CreateTasks, ct);
+        var manageable = await _access.GetProjectIdsWithAsync(
+            visible, request.UserId, ProjectCapability.ManageProject, ct);
+        return linked.Where(x => visible.Contains(x.Id)).Select(x => Map(x) with
+        {
+            CanCreateTasks = creatable.Contains(x.Id),
+            CanManageProject = manageable.Contains(x.Id)
+        }).ToList();
+    }
 
     internal static ProjectDto Map(Project p)
     {
@@ -79,7 +97,26 @@ public class GetProjectQueryHandler : IRequestHandler<GetProjectQuery, ProjectDt
     }
 }
 
-public record ProjectCapabilitiesDto(bool CanManageSprint);
+/// <summary>O que a pessoa pode fazer neste projeto; a API confere de novo em cada ação.</summary>
+public record ProjectCapabilitiesDto(
+    bool CanManageSprint,
+    bool CanCreateTasks = false,
+    bool CanEditTasks = false,
+    bool CanMoveTasks = false,
+    bool CanComment = false,
+    bool CanLogTime = false,
+    bool CanAssign = false,
+    bool CanDeleteTasks = false,
+    bool CanEditWiki = false,
+    bool CanAnswerRequests = false,
+    bool CanScheduleSprint = false,
+    bool CanPlanBacklog = false,
+    bool CanViewReports = false,
+    bool CanCreateReports = false,
+    bool CanManageProject = false,
+    bool CanArchiveProject = false,
+    bool CanManageBoards = false,
+    bool CanDeleteBoards = false);
 public record GetProjectCapabilitiesQuery(Guid ProjectId, string UserId) : IRequest<ProjectCapabilitiesDto>;
 public class GetProjectCapabilitiesQueryHandler : IRequestHandler<GetProjectCapabilitiesQuery, ProjectCapabilitiesDto>
 {
@@ -91,11 +128,32 @@ public class GetProjectCapabilitiesQueryHandler : IRequestHandler<GetProjectCapa
     public async Task<ProjectCapabilitiesDto> Handle(GetProjectCapabilitiesQuery request, CancellationToken ct)
     {
         await _access.EnsureAtLeastAsync(request.ProjectId, request.UserId, ProjectRole.Viewer, ct);
-        var role = await _access.GetRoleAsync(request.ProjectId, request.UserId, ct);
-        var canManageSprint = role is not null && role.Value >= ProjectRole.Member
+        Task<bool> Can(ProjectCapability capability)
+            => _access.CanAsync(request.ProjectId, request.UserId, capability, ct);
+        var canViewReports = await _permissions.HasAsync(request.UserId, PlatformPermission.ViewReport,
+            PermissionScope.Report, request.ProjectId, ct);
+        var canManageSprint = await Can(ProjectCapability.ManageSprints)
             && await _permissions.HasAsync(request.UserId, PlatformPermission.ManageSprint,
                 PermissionScope.Project, request.ProjectId, ct);
-        return new ProjectCapabilitiesDto(canManageSprint);
+        return new ProjectCapabilitiesDto(
+            canManageSprint,
+            await Can(ProjectCapability.CreateTasks),
+            await Can(ProjectCapability.EditTasks),
+            await Can(ProjectCapability.MoveTasks),
+            await Can(ProjectCapability.Comment),
+            await Can(ProjectCapability.LogTime),
+            await Can(ProjectCapability.AssignTasks),
+            await Can(ProjectCapability.DeleteTasks),
+            await Can(ProjectCapability.EditWiki),
+            await Can(ProjectCapability.AnswerRequests),
+            await Can(ProjectCapability.ScheduleSprint),
+            await Can(ProjectCapability.OrderBacklog),
+            canViewReports,
+            await Can(ProjectCapability.CreateReports),
+            await Can(ProjectCapability.ManageProject),
+            await Can(ProjectCapability.ArchiveProject),
+            await Can(ProjectCapability.ManageBoards),
+            await Can(ProjectCapability.DeleteBoards));
     }
 }
 
@@ -140,8 +198,14 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
     public async Task<Guid> Handle(CreateProjectCommand request, CancellationToken ct)
     {
         if (_permissions is not null)
+        {
+            // Gestão da organização: criar ou editar tarefa num projeto não autoriza criar projeto, e quem cria
+            // passa a administrá-lo.
+            await _permissions.EnsureAsync(request.OwnerId, PlatformPermission.Edit,
+                PermissionScope.Organization, cancellationToken: ct);
             await _permissions.EnsureAsync(request.OwnerId, PlatformPermission.Create,
-                PermissionScope.Project, cancellationToken: ct);
+                PermissionScope.Organization, cancellationToken: ct);
+        }
         // A chave técnica é sempre gerada no servidor; clientes legados não escolhem seu valor.
         var key = await GerarChaveDisponivelAsync(request.Name, ct);
         var project = Project.Criar(
@@ -270,6 +334,14 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 }
 
 public record AddProjectMemberCommand(Guid ProjectId, string UserId, ProjectRole Role, string ActorId) : IRequest;
+public class AddProjectMemberCommandValidator : AbstractValidator<AddProjectMemberCommand>
+{
+    public AddProjectMemberCommandValidator()
+    {
+        RuleFor(x => x.UserId).NotEmpty();
+        RuleFor(x => x.Role).IsInEnum();
+    }
+}
 public class AddProjectMemberCommandHandler : IRequestHandler<AddProjectMemberCommand>
 {
     private readonly IProjectRepository _projects;
@@ -283,7 +355,7 @@ public class AddProjectMemberCommandHandler : IRequestHandler<AddProjectMemberCo
             = (projects, access, organizations, organizationContext);
     public async Task Handle(AddProjectMemberCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdWithMembersAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var organizationMember = await _organizations.GetMemberAsync(
@@ -293,6 +365,8 @@ public class AddProjectMemberCommandHandler : IRequestHandler<AddProjectMemberCo
         DomainException.Garantir(project.OwnerId != request.UserId || request.Role == ProjectRole.ProjectAdmin,
             "O responsável principal deve permanecer como Administrador do projeto.");
         var current = project.Members.FirstOrDefault(x => x.UserId == request.UserId);
+        DomainException.Garantir(ProjectRolePolicy.Assignable.Contains(request.Role) || current?.Role == request.Role,
+            "Escolha um papel atual: Somente leitura, Membro ou Gestor.");
         if (current is null)
             project.Members.Add(new ProjectMember { ProjectId = project.Id, UserId = request.UserId, Role = request.Role, JoinedAt = DateTimeOffset.UtcNow });
         else current.Role = request.Role;
@@ -313,7 +387,7 @@ public class RemoveProjectTeamCommandHandler : IRequestHandler<RemoveProjectTeam
 
     public async Task Handle(RemoveProjectTeamCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var link = project.Teams.FirstOrDefault(x => x.TeamId == request.TeamId)
@@ -336,7 +410,7 @@ public class AddProjectTeamCommandHandler : IRequestHandler<AddProjectTeamComman
         => (_projects, _access, _teams) = (projects, access, teams);
     public async Task Handle(AddProjectTeamCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct) ?? throw new NaoEncontradoException("Projeto");
         _ = await _teams.GetByIdAsync(request.TeamId, ct) ?? throw new NaoEncontradoException("Equipe");
         if (project.Teams.All(x => x.TeamId != request.TeamId))

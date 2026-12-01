@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -42,8 +43,8 @@ public class CreateStageCommandHandler : IRequestHandler<CreateStageCommand, Gui
 
         if (request.ActorId is not null && _access is not null)
         {
-            await _access.EnsureAtLeastAsync(
-                request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, cancellationToken);
+            await _access.EnsureCanAsync(
+                request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, cancellationToken);
             if (_permissions is not null)
                 await _permissions.EnsureAsync(request.ActorId, PlatformPermission.Edit,
                     PermissionScope.Project, request.ProjectId, cancellationToken);

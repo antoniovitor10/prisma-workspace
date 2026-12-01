@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -85,7 +86,7 @@ public sealed class CreateWorkflowStatusCommandHandler
     public async Task<WorkflowStatusDto> Handle(CreateWorkflowStatusCommand request, CancellationToken ct)
     {
         await WorkflowInheritanceGuard.EnsureCustomAsync(_workflow, request.ProjectId, ct);
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, ct);
         DomainException.Garantir(!await _workflow.NameExistsAsync(request.ProjectId, request.Name.Trim(), ct: ct),
             "Ja existe um status com esse nome no projeto.");
 
@@ -117,7 +118,7 @@ public sealed class UpdateWorkflowStatusCommandHandler
     public async Task<WorkflowStatusDto> Handle(UpdateWorkflowStatusCommand request, CancellationToken ct)
     {
         await WorkflowInheritanceGuard.EnsureCustomAsync(_workflow, request.ProjectId, ct);
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, ct);
         var status = await _workflow.GetStatusAsync(request.StatusId, ct)
             ?? throw new NaoEncontradoException("Status");
         DomainException.Garantir(status.ProjectId == request.ProjectId, "O status nao pertence ao projeto.");
@@ -150,7 +151,7 @@ public sealed class DeleteWorkflowStatusCommandHandler : IRequestHandler<DeleteW
     public async Task Handle(DeleteWorkflowStatusCommand request, CancellationToken ct)
     {
         await WorkflowInheritanceGuard.EnsureCustomAsync(_workflow, request.ProjectId, ct);
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.DeleteBoards, ct);
         var status = await _workflow.GetStatusAsync(request.StatusId, ct)
             ?? throw new NaoEncontradoException("Status");
         DomainException.Garantir(status.ProjectId == request.ProjectId, "O status nao pertence ao projeto.");
@@ -174,7 +175,7 @@ public sealed class ReorderWorkflowStatusesCommandHandler : IRequestHandler<Reor
     public async Task Handle(ReorderWorkflowStatusesCommand request, CancellationToken ct)
     {
         await WorkflowInheritanceGuard.EnsureCustomAsync(_workflow, request.ProjectId, ct);
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, ct);
         var statuses = await _workflow.GetStatusesAsync(request.ProjectId, true, ct);
         DomainException.Garantir(request.StatusIds.Count == statuses.Count
             && request.StatusIds.Distinct().Count() == statuses.Count
@@ -197,7 +198,7 @@ public sealed class ReplaceWorkflowTransitionsCommandHandler : IRequestHandler<R
     public async Task Handle(ReplaceWorkflowTransitionsCommand request, CancellationToken ct)
     {
         await WorkflowInheritanceGuard.EnsureCustomAsync(_workflow, request.ProjectId, ct);
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, ct);
         var statusIds = (await _workflow.GetStatusesAsync(request.ProjectId, ct: ct)).Select(x => x.Id).ToHashSet();
         var pairs = request.Transitions.Distinct().ToList();
         DomainException.Garantir(pairs.All(x => x.SourceStatusId != x.TargetStatusId
@@ -222,7 +223,7 @@ public sealed class UpdateWorkflowStageCommandHandler : IRequestHandler<UpdateWo
 
     public async Task Handle(UpdateWorkflowStageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, ct);
         var stage = await _workflow.GetStageAsync(request.StageId, ct)
             ?? throw new NaoEncontradoException("Coluna");
         var status = await _workflow.GetStatusAsync(request.WorkflowStatusId, ct)
@@ -253,7 +254,7 @@ public sealed class DeleteWorkflowStageCommandHandler : IRequestHandler<DeleteWo
         => (_workflow, _access) = (workflow, access);
     public async Task Handle(DeleteWorkflowStageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.DeleteBoards, ct);
         var stage = await _workflow.GetStageAsync(request.StageId, ct)
             ?? throw new NaoEncontradoException("Coluna");
         DomainException.Garantir(stage.ProjectId == request.ProjectId, "A coluna nao pertence ao projeto.");
@@ -275,7 +276,7 @@ public sealed class UpdateBoardCardSettingsCommandHandler : IRequestHandler<Upda
         => (_workflow, _access) = (workflow, access);
     public async Task Handle(UpdateBoardCardSettingsCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.Member, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ConfigureCards, ct);
         var board = await _workflow.GetBoardAsync(request.BoardId, ct)
             ?? throw new NaoEncontradoException("Quadro");
         DomainException.Garantir(board.ProjectId == request.ProjectId, "O quadro nao pertence ao projeto.");

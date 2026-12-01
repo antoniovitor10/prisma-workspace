@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Exceptions;
 using MediatR;
@@ -68,7 +69,7 @@ public class RevertWikiPageCommandHandler : IRequestHandler<RevertWikiPageComman
 
     public async Task<WikiPageDto> Handle(RevertWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var revision = await _wiki.GetRevisionAsync(request.RevisionId, request.PageId, ct)
             ?? throw new DomainException("Versão não encontrada.");
@@ -129,7 +130,7 @@ public class UploadWikiAttachmentCommandHandler : IRequestHandler<UploadWikiAtta
 
     public async Task<WikiAttachmentDto> Handle(UploadWikiAttachmentCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         DomainException.Garantir(!string.IsNullOrWhiteSpace(request.FileName), "Arquivo inválido.");
         DomainException.Garantir(request.Size > 0 && request.Size <= MaxBytes, "O arquivo deve ter até 25 MB.");
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
@@ -182,7 +183,7 @@ public class DeleteWikiAttachmentCommandHandler : IRequestHandler<DeleteWikiAtta
 
     public async Task<Unit> Handle(DeleteWikiAttachmentCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var attachment = await _wiki.GetAttachmentAsync(request.AttachmentId, request.PageId, ct)
             ?? throw new DomainException("Anexo não encontrado.");

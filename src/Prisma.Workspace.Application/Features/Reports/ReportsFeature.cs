@@ -58,13 +58,15 @@ public class GetTimeReportQueryHandler : IRequestHandler<GetTimeReportQuery, Tim
     private readonly IProjectRepository _projects;
     private readonly IProjectAccessService _access;
     private readonly IUserDirectory _users;
+    private readonly IPermissionService _permissions;
 
     public GetTimeReportQueryHandler(
         IReportRepository reports,
         IProjectRepository projects,
         IProjectAccessService access,
-        IUserDirectory users)
-        => (_reports, _projects, _access, _users) = (reports, projects, access, users);
+        IUserDirectory users,
+        IPermissionService permissions)
+        => (_reports, _projects, _access, _users, _permissions) = (reports, projects, access, users, permissions);
 
     public async Task<TimeReportDto> Handle(GetTimeReportQuery request, CancellationToken ct)
     {
@@ -84,6 +86,14 @@ public class GetTimeReportQueryHandler : IRequestHandler<GetTimeReportQuery, Tim
             || request.UserId == project.OwnerId
             || project.Members.Any(x => x.UserId == request.UserId),
             "O usuário não pertence ao projeto.");
+        // Sem Visualizar relatório no projeto, a pessoa só vê os próprios dados.
+        if (!await _permissions.HasAsync(request.ActorId, PlatformPermission.ViewReport,
+                PermissionScope.Report, request.ProjectId, ct))
+        {
+            if (!string.IsNullOrWhiteSpace(request.UserId) && request.UserId != request.ActorId)
+                throw new AcessoNegadoException();
+            request = request with { UserId = request.ActorId };
+        }
 
         var fromUtc = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var toExclusive = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
@@ -231,12 +241,14 @@ public class GetCustomFieldReportQueryHandler
     private readonly IReportRepository _reports;
     private readonly IProjectRepository _projects;
     private readonly IProjectAccessService _access;
+    private readonly IPermissionService _permissions;
 
     public GetCustomFieldReportQueryHandler(
         IReportRepository reports,
         IProjectRepository projects,
-        IProjectAccessService access)
-        => (_reports, _projects, _access) = (reports, projects, access);
+        IProjectAccessService access,
+        IPermissionService permissions)
+        => (_reports, _projects, _access, _permissions) = (reports, projects, access, permissions);
 
     public async Task<CustomFieldReportDto> Handle(
         GetCustomFieldReportQuery request,
@@ -252,6 +264,10 @@ public class GetCustomFieldReportQueryHandler
             || fields.Any(x => x.Id == request.FieldId),
             "O campo personalizado não pertence ao projeto.");
         var items = await _reports.GetCustomFieldReportItemsAsync(request.ProjectId, ct);
+        if (!await _permissions.HasAsync(request.ActorId, PlatformPermission.ViewReport,
+                PermissionScope.Report, request.ProjectId, ct))
+            items = items.Where(item => item.ResponsibleId == request.ActorId
+                || item.Assignees.Any(x => x.UserId == request.ActorId)).ToList();
         var valueFilter = request.Value?.Trim();
         var rows = items.Select(item => new CustomFieldReportRowDto(
                 item.Id, item.Number, $"{project.Key}-{item.Number}", item.Title,

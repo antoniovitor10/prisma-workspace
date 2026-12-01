@@ -33,7 +33,7 @@ public class DecideApprovalCommandHandler : IRequestHandler<DecideApprovalComman
             ?? throw new NaoEncontradoException("Aprovação");
 
         await _access.EnsureAsync(approval.WorkItemId, request.ApproverId,
-            PlatformPermission.Edit, ProjectRole.Viewer, cancellationToken);
+            PlatformPermission.Edit, ProjectRole.Member, cancellationToken);
 
         if (request.Aprovar) approval.Aprovar(request.Note);
         else approval.Rejeitar(request.Note);

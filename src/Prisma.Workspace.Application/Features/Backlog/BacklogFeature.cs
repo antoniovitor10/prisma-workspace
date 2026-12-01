@@ -1,5 +1,6 @@
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -99,7 +100,7 @@ public sealed class UpdateBacklogItemCommandHandler : IRequestHandler<UpdateBack
 
     public async Task Handle(UpdateBacklogItemCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProductOwner, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.OrderBacklog, ct);
         if (request.UpdateEpic)
             DomainException.Garantir(request.EpicId != request.WorkItemId,
                 "Um item nao pode ser pai dele mesmo.");
@@ -142,7 +143,7 @@ public class PlanSprintCommandHandler : IRequestHandler<PlanSprintCommand>
         => (_backlog, _sprints, _access) = (backlog, sprints, access);
     public async Task Handle(PlanSprintCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ScrumMaster, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ScheduleSprint, ct);
         // O estado da sprint vem das datas (D84): uma sprint cuja data final já passou está
         // encerrada mesmo sem encerramento explícito, e não aceita escopo novo.
         var hoje = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
@@ -191,7 +192,7 @@ public class ReorderBacklogCommandHandler : IRequestHandler<ReorderBacklogComman
         => (_backlog, _access) = (backlog, access);
     public async Task Handle(ReorderBacklogCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProductOwner, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.OrderBacklog, ct);
         var ids = request.OrderedIds.Distinct().ToList();
         var items = await _backlog.GetTrackedByIdsAsync(request.ProjectId, ids, ct);
         DomainException.Garantir(items.Count == ids.Count, "Um ou mais itens não pertencem ao projeto.");

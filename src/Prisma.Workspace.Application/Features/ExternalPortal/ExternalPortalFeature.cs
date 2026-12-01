@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -232,7 +233,7 @@ public class UpsertExternalPortalCommandHandler : IRequestHandler<UpsertExternal
 
     public async Task<ExternalPortalDto> Handle(UpsertExternalPortalCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         DomainException.Garantir(project.Boards.Any(x => x.Id == request.BoardId),
@@ -288,7 +289,7 @@ public class CreatePortalInvitationCommandHandler : IRequestHandler<CreatePortal
 
     public async Task<PortalInvitationDto> Handle(CreatePortalInvitationCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var portal = await _portals.GetByProjectAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Portal externo");
         DomainException.Garantir(portal.AccessModes.HasFlag(ExternalPortalAccessMode.Invitation),
@@ -596,9 +597,9 @@ public class AddInternalExternalRequestReplyCommandHandler
     {
         var externalRequest = await _portals.GetRequestByProtocolAsync(request.Protocol.Trim(), ct)
             ?? throw new NaoEncontradoException("Solicitação");
-        await _access.EnsureAtLeastAsync(
+        await _access.EnsureCanAsync(
             externalRequest.WorkItem.Board.ProjectId,
-            request.ActorId, ProjectRole.Member, ct);
+            request.ActorId, ProjectCapability.AnswerRequests, ct);
         var message = AddExternalRequestReplyCommandHandler.NewMessage(
             externalRequest, ExternalRequestMessageAuthor.Agent,
             request.ActorName, request.ActorId, request.Content);

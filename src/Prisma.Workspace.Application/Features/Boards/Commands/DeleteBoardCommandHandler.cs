@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -40,8 +41,8 @@ public class DeleteBoardCommandHandler : IRequestHandler<DeleteBoardCommand>
         if (board is null)
             throw new ArgumentException("O quadro especificado não existe.");
 
-        await _projectAccess.EnsureAtLeastAsync(
-            board.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, cancellationToken);
+        await _projectAccess.EnsureCanAsync(
+            board.ProjectId, request.ActorId, ProjectCapability.DeleteBoards, cancellationToken);
 
         var boardsDoProject = await _boardRepository.GetByProjectIdAsync(board.ProjectId, cancellationToken);
         DomainException.Garantir(boardsDoProject.Count > 1,

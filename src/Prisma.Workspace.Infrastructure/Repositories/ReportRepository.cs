@@ -73,6 +73,7 @@ public class ReportRepository : IReportRepository
             .Include(x => x.Stage)
             .Include(x => x.WorkflowStatus)
             .Include(x => x.CustomFieldValues)
+            .Include(x => x.Assignees)
             .Where(x => x.Board.ProjectId == projectId && !x.IsArchived && !x.Board.Project.IsArchived)
             .OrderBy(x => x.Number)
             .ToListAsync(cancellationToken);

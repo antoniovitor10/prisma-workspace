@@ -51,7 +51,10 @@ public record PermissionGrantDto(
 
 public record OrganizationAccessDto(
     OrganizationRole Role,
-    IReadOnlyList<PlatformPermission> AllowedPermissions);
+    IReadOnlyList<PlatformPermission> AllowedPermissions,
+    bool CanCreateTasks = false,
+    bool CanEditTasks = false,
+    bool CanViewReports = false);
 
 public record GetOrganizationsQuery(string UserId) : IRequest<IReadOnlyList<OrganizationDto>>;
 
@@ -251,6 +254,7 @@ internal static class OrganizationRoleGuard
         IOrganizationRepository organizations, Guid organizationId, string actorId,
         OrganizationRole role, CancellationToken ct)
     {
+        EnsureAssignable(role);
         var actor = await organizations.GetMemberAsync(organizationId, actorId, ct);
         DomainException.Garantir(CanHandle(actor?.Role, role),
             "Você não pode conceder um perfil com mais autoridade que o seu.");
@@ -265,9 +269,14 @@ internal static class OrganizationRoleGuard
             "Peça a um administrador para alterar o seu próprio perfil.");
         DomainException.Garantir(CanHandle(actor?.Role, target.Role),
             "Você não pode alterar um membro com mais autoridade que a sua.");
+        if (target.Role != newRole) EnsureAssignable(newRole);
         DomainException.Garantir(CanHandle(actor?.Role, newRole),
             "Você não pode conceder um perfil com mais autoridade que o seu.");
     }
+
+    private static void EnsureAssignable(OrganizationRole role)
+        => DomainException.Garantir(OrganizationRoleCatalog.IsAssignable(role),
+            "Escolha um perfil atual: Administrador, Gestor, Membro ou Externo.");
 
     private static bool CanHandle(OrganizationRole? actor, OrganizationRole role) => actor switch
     {
@@ -543,6 +552,10 @@ public class GetOrganizationAccessQueryHandler : IRequestHandler<GetOrganization
         foreach (var permission in Enum.GetValues<PlatformPermission>())
             if (await _permissions.HasAsync(request.UserId, permission, cancellationToken: ct))
                 allowed.Add(permission);
-        return new OrganizationAccessDto(member.Role, allowed);
+        // Sem projeto escolhido: diz se o perfil geral cria e edita tarefa; o papel em cada projeto limita depois.
+        return new OrganizationAccessDto(member.Role, allowed,
+            await _permissions.HasAsync(request.UserId, PlatformPermission.Create, PermissionScope.Project, cancellationToken: ct),
+            await _permissions.HasAsync(request.UserId, PlatformPermission.Edit, PermissionScope.WorkItem, cancellationToken: ct),
+            await _permissions.HasAsync(request.UserId, PlatformPermission.ViewReport, PermissionScope.Report, cancellationToken: ct));
     }
 }

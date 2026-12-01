@@ -95,7 +95,7 @@ public class ProjectFeatureTests
             "PORTAL", "Portal de servicos", "owner-1", WorkNature.Improvement, WorkType.DataBi,
             methodology: ProjectMethodology.Scrumban);
         project.SettingsJson = "{\"defaultView\":\"board\"}";
-        var handler = new GetProjectsQueryHandler(new ProjectRepositoryStub(project));
+        var handler = new GetProjectsQueryHandler(new ProjectRepositoryStub(project), new ProjectAccessStub());
 
         var result = await handler.Handle(new GetProjectsQuery("owner-1"), default);
 
@@ -117,7 +117,7 @@ public class ProjectFeatureTests
         project.Teams.Add(new ProjectTeam { ProjectId = project.Id, TeamId = active.Id, Team = active });
         project.Teams.Add(new ProjectTeam { ProjectId = project.Id, TeamId = inactive.Id, Team = inactive });
 
-        var handler = new GetProjectsQueryHandler(new ProjectRepositoryStub(project));
+        var handler = new GetProjectsQueryHandler(new ProjectRepositoryStub(project), new ProjectAccessStub());
         var result = await handler.Handle(new GetProjectsQuery("owner-1"), default);
 
         Assert.Equal(["Equipe ativa"], Assert.Single(result).Teams.Select(team => team.Name));

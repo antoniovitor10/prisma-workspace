@@ -39,8 +39,10 @@ public static class RolePermissionCatalog
                 or PlatformPermission.ChangeStatus or PlatformPermission.Comment
                 or PlatformPermission.ManageSprint or PlatformPermission.ViewReport,
             OrganizationRole.TeamMember or OrganizationRole.Developer => permission is PlatformPermission.View
-                or PlatformPermission.Create or PlatformPermission.Edit
-                or PlatformPermission.ChangeStatus or PlatformPermission.Comment,
+                or PlatformPermission.ChangeStatus or PlatformPermission.Comment
+                // Criar e editar valem para a tarefa. Projeto, quadro, equipe e catálogos são gestão.
+                || permission is PlatformPermission.Create or PlatformPermission.Edit
+                    && scope is PermissionScope.Project or PermissionScope.WorkItem,
             _ => false
         };
     }

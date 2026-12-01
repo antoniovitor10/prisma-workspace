@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Application.Features.Projects;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
@@ -114,7 +115,7 @@ public class SaveExternalFormCommandHandler : IRequestHandler<SaveExternalFormCo
 
     public async Task<ExternalFormDto> Handle(SaveExternalFormCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdWithMembersAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var portal = await _portals.GetByProjectAsync(request.ProjectId, ct)

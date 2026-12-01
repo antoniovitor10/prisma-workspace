@@ -198,13 +198,19 @@ public record DeleteReportCommand(Guid Id, string ActorId) : IRequest;
 public class DeleteReportCommandHandler : IRequestHandler<DeleteReportCommand>
 {
     private readonly IAnalyticsRepository _analytics;
-    public DeleteReportCommandHandler(IAnalyticsRepository analytics) => _analytics = analytics;
+    private readonly IPermissionService _permissions;
+    private readonly IProjectAccessService _access;
+    public DeleteReportCommandHandler(
+        IAnalyticsRepository analytics, IPermissionService permissions, IProjectAccessService access)
+        => (_analytics, _permissions, _access) = (analytics, permissions, access);
     public async Task Handle(DeleteReportCommand request, CancellationToken ct)
     {
         var report = await _analytics.GetSavedReportAsync(request.Id, ct)
             ?? throw new NaoEncontradoException("Relatório");
         DomainException.Garantir(report.OwnerId == request.ActorId,
             "Somente o proprietário pode excluir este relatório.");
+        await ReportAuthorization.EnsureCreateAsync(
+            request.ActorId, report.ProjectId, _permissions, _access, ct);
         _analytics.RemoveSavedReport(report);
         await _analytics.SaveAsync(ct);
     }

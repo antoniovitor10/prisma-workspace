@@ -1,5 +1,6 @@
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -150,7 +151,7 @@ public sealed class SetProjectWorkflowInheritanceCommandHandler
 
     public async Task Handle(SetProjectWorkflowInheritanceCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _repository.GetProjectGraphAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         if (request.Mode == WorkflowInheritanceMode.Custom)
