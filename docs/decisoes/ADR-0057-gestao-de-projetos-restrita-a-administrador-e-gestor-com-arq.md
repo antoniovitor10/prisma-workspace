@@ -28,3 +28,4 @@ substitui: ""
   de retirada e retorno é exclusivamente arquivar/restaurar. (2026-08-24)
 
 > Detalhada pela ADR-0108 (2026-11-30): horas e relatórios também deixam de mostrar projeto arquivado.
+> Detalhada pela ADR-0109 (2026-12-01): gestão exige a permissão na organização e o papel Gestor no projeto; o Gestor pode ser limitado por um papel menor.

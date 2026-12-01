@@ -32,7 +32,7 @@ A chave do projeto é gerada sozinha a partir das iniciais do nome e não precis
 
 ### O que já vem criado {#o-que-vem-criado}
 
-- Você entra no projeto como **Administrador**.
+- Você entra no projeto como **Gestor**.
 - O fluxo herda o template padrão da organização, se houver um.
 - Um quadro chamado **Quadro principal**, com as colunas A fazer, Em andamento e Concluído.
 
@@ -40,12 +40,12 @@ A chave do projeto é gerada sozinha a partir das iniciais do nome e não precis
 
 Uma pessoa enxerga um projeto quando acontece pelo menos uma destas situações:
 
-- o perfil dela na organização é Administrador, Gestor ou Gerente de projeto (a tela mostra "Administrador pela organização");
-- ela é o responsável principal do projeto (sempre Administrador);
+- o perfil dela na organização é Administrador (nunca é limitado por projeto) ou Gestor (entra como Gestor, a menos que tenha um papel menor no projeto);
+- ela é o responsável principal do projeto (Gestor, dentro do que o perfil dela permite);
 - ela foi adicionada como membro do projeto, com um papel;
 - ela participa de uma equipe ativa vinculada ao projeto (entra como Membro).
 
-Para adicionar alguém: **Configurações do projeto** > **Pessoas e equipes** > **Membros e papéis**. Escolha a pessoa em **Adicionar membro...**, o papel e clique em **Adicionar**. Para vincular uma equipe inteira, marque **Usar no projeto** na lista **Equipes** (salva na hora). Só o administrador do projeto faz essas mudanças.
+Para adicionar alguém: **Configurações do projeto** > **Pessoas e equipes** > **Membros e papéis**. Escolha a pessoa em **Adicionar membro...**, o papel e clique em **Adicionar**. Para vincular uma equipe inteira, marque **Usar no projeto** na lista **Equipes** (salva na hora). Só quem é Gestor no projeto faz essas mudanças.
 
 ![Seção Pessoas e equipes das configurações do projeto](./imagens/pessoas-do-projeto.png)
 
@@ -57,11 +57,13 @@ Atribuir uma tarefa a alguém não dá acesso ao projeto. Se a pessoa ainda não
 
 | Papel | O que pode |
 |---|---|
-| Visualizador | ver o projeto |
-| Membro | trabalhar nas tarefas e planejar sprints |
-| Scrum Master | conduzir as sprints |
-| Product Owner | priorizar o backlog |
-| Administrador | tudo, inclusive configurações, membros, quadros e Integrações |
+| Somente leitura | ver o projeto, sem comentar nem alterar |
+| Membro | trabalhar nas tarefas e na wiki, como o perfil Membro |
+| Gestor | administrar o projeto: configurações, membros, quadros, sprints, backlog e solicitações |
+
+O papel limita o perfil geral, nunca amplia: um Membro da organização com papel Gestor no projeto continua fazendo o que o Membro faz; um Gestor da organização com papel Somente leitura só vê aquele projeto. O papel escolhido para a pessoa vale antes do acesso por equipe.
+
+Scrum Master e Product Owner aparecem com "(papel antigo)" para quem já os tinha; podem ser trocados, mas não são escolhidos de novo.
 
 ## Configurações do projeto {#configuracoes-do-projeto}
 

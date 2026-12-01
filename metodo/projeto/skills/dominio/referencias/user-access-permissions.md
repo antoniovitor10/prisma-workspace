@@ -17,6 +17,10 @@ personalização sem multiplicar papéis fixos e aplicar menor privilégio em to
 Esta aprovação documenta o comportamento desejado. Ela não autoriza alterar enums, banco, endpoints ou
 interface nesta etapa.
 
+> **Emenda (ADR-0109, 2026-12-01).** A regra vigente é: perfil geral **e** papel no projeto, e o projeto só
+> restringe. São oferecidos os perfis Administrador, Gestor, Membro e Externo e os papéis no projeto Gestor, Membro
+> e Somente leitura. A matriz vigente está na ADR-0109; onde o texto abaixo divergir dela, vale a ADR-0109.
+
 ## Perfis-base aprovados
 
 Todo usuário interno comum possui uma única associação de organização ativa, com exatamente um dos cinco perfis-base:
@@ -42,8 +46,8 @@ organização arquivada e restaurá-la são ações exclusivas do control plane 
 personalizado, `PermissionGrant` ou papel do tenant. O Administrador da organização continua responsável pelos
 recursos, membros e permissões internas autorizados pela D55, sem controlar o ciclo de vida do tenant.
 
-Não existe uma segunda hierarquia fixa de papéis por projeto. Acesso mais amplo ou mais restrito em projeto,
-quadro, equipe ou outro recurso é expresso por perfil personalizado, atribuição escopada ou override explícito.
+O papel no projeto (Gestor, Membro ou Somente leitura) só restringe o perfil geral, nunca amplia (ADR-0109). Acesso mais
+amplo é expresso por override explícito, limitado pelo papel no projeto.
 
 ## Matriz inicial dos perfis-base
 
@@ -56,7 +60,9 @@ tenant ativo. Nenhum perfil atravessa organizações.
 | Criar e editar tarefas | Sim | Sim, no escopo | Sim, no escopo | Não | Não |
 | Mover e concluir tarefas | Sim | Sim, no escopo | Sim, no escopo | Não | Não |
 | Participar e apontar horas | Sim | Sim, no escopo | Sim, no escopo | Não | Não |
-| Arquivar/excluir tarefas | Sim | Conforme permissão e escopo | Somente quando regra funcional específica permitir | Não | Não |
+| Arquivar/excluir tarefas | Sim | Sim, no escopo | Não | Não | Não |
+| Atribuir a outra pessoa, triar solicitação, planejar sprint e ordenar backlog | Sim | Sim, no escopo | Não | Não | Não |
+| Editar a wiki e comentar | Sim | Sim, no escopo | Sim, no escopo | Não | Não |
 | Administrar quadros e colunas | Sim | Sim, no escopo | Não por padrão | Não | Não |
 | Criar, editar, arquivar e restaurar projetos | Sim | Sim, no escopo | Não por padrão | Não | Não |
 | Administrar equipes e sprints | Sim | Sim, no escopo | Não por padrão | Não | Não |
@@ -64,7 +70,7 @@ tenant ativo. Nenhum perfil atravessa organizações.
 | Ver relatórios | Toda a organização | Equipes/escopos geridos | Apenas seus dados, conforme spec de relatórios | Leitura explicitamente concedida | Não |
 | Ver custos e orçamento | Sim | Sim, no escopo | Não | Não | Não |
 | Criar/configurar perfis personalizados | Sim | Sim, sem autoridade máxima ou segredos | Não | Não | Não |
-| Administrar membros da organização | Sim | Não por padrão | Não | Não | Não |
+| Administrar membros da organização | Sim | Sim, sem mexer em Administrador | Não | Não | Não |
 | Administrar configurações máximas e segredos | Sim | Não | Não | Não | Não |
 | Usar portal e acompanhamento por token | Quando aplicável | Quando aplicável | Quando aplicável | Quando aplicável | Sim, somente esse canal |
 
@@ -203,8 +209,9 @@ link interno ou controle exibido na interface não amplia permissão. A API é s
   personalizado reutilizável nem atribuição de perfil personalizado.
 - `PermissionService` faz deny prevalecer sobre allow e usa `RolePermissionCatalog` como fallback do perfil-base.
 - `RolePermissionCatalog` é uma matriz estática ligada aos 10 perfis atuais.
-- `ProjectAccessService` compara a ordem numérica de `ProjectRole` e eleva `Administrator`, `Manager` e
-  `ProjectManager` da organização para `ProjectAdmin`.
+- `ProjectAccessService` devolve o papel efetivo (`ProjectRolePolicy`): o do vínculo, limitado pelo perfil geral.
+  `Administrator` nunca é limitado; `Manager` e `ProjectManager` sem papel explícito entram como `ProjectAdmin`.
+- `ProjectCapabilityCatalog` é a fonte única do que cada ação no projeto exige (ADR-0109).
 - `BoardAccessService` encontra o projeto do quadro e autoriza no escopo `Project`; não existe autorização
   própria por quadro nem acesso derivado Quadro -> Projetos.
 - Convites, APIs e telas administrativas aceitam diretamente os enums atuais.
