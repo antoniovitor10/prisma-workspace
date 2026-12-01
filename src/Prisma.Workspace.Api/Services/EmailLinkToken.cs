@@ -8,6 +8,13 @@ public static class EmailLinkToken
 {
     public static string Encode(string token) => token.TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    public static string BuildLink(IConfiguration configuration, string mode, string userId, string token)
+    {
+        var baseUrl = (configuration["FrontendBaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
+        return $"{baseUrl}/auth?mode={mode}&userId={Uri.EscapeDataString(userId)}" +
+            $"&token={Uri.EscapeDataString(Encode(token))}";
+    }
+
     public static string Decode(string token)
     {
         var standard = token.Trim().Replace('-', '+').Replace('_', '/').Replace(' ', '+').TrimEnd('=');

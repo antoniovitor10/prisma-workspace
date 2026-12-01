@@ -14,19 +14,19 @@ public class StopTimerCommandHandler : IRequestHandler<StopTimerCommand, TimeEnt
         _timeEntries = timeEntries;
     }
 
-    public async Task<TimeEntryDto> Handle(StopTimerCommand request, CancellationToken cancellationToken)
-    {
-        var running = await _timeEntries.GetRunningByUserAsync(request.UserId, cancellationToken);
-        DomainException.Garantir(running is not null, "Não existe timer em andamento.");
-        DomainException.Garantir(
-            !request.WorkItemId.HasValue || running!.WorkItemId == request.WorkItemId.Value,
-            "O timer em andamento pertence a outro card.");
+    public Task<TimeEntryDto> Handle(StopTimerCommand request, CancellationToken cancellationToken) =>
+        _timeEntries.ExecuteExclusiveAsync(request.UserId, async ct =>
+        {
+            var running = await _timeEntries.GetRunningByUserAsync(request.UserId, ct);
+            DomainException.Garantir(running is not null, "Não existe timer em andamento.");
+            DomainException.Garantir(
+                !request.WorkItemId.HasValue || running!.WorkItemId == request.WorkItemId.Value,
+                "O timer em andamento pertence a outro card.");
 
-        var tracked = await _timeEntries.GetByIdAsync(running!.Id, cancellationToken);
-        DomainException.Garantir(tracked is not null, "Timer em andamento não encontrado.");
+            var tracked = await _timeEntries.GetByIdAsync(running!.Id, ct);
+            DomainException.Garantir(tracked is not null, "Timer em andamento não encontrado.");
 
-        tracked!.Encerrar(request.Note);
-        await _timeEntries.UpdateAsync(tracked, cancellationToken);
-        return tracked.ToDto();
-    }
+            await RunningTimerCloser.CloseAsync(tracked!, DateTimeOffset.UtcNow, request.Note, _timeEntries, ct);
+            return tracked!.ToDto();
+        }, cancellationToken);
 }
