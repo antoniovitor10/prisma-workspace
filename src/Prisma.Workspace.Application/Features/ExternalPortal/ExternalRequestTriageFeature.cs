@@ -99,15 +99,19 @@ public class ApplyExternalRequestTriageCommandHandler
             item.Id, request.ActorId, $"external_request_{request.Action.ToString().ToLowerInvariant()}", eventData));
         await _portals.SaveAsync(ct);
 
-        if (request.Action == ExternalRequestTriageAction.InformationRequested
-            && !string.IsNullOrWhiteSpace(request.Message))
+        if (request.Action is ExternalRequestTriageAction.InformationRequested or ExternalRequestTriageAction.Rejected)
         {
             var trackingPath = $"/portal/{externalRequest.ExternalPortal.PublicSlug}/acompanhar?protocol={Uri.EscapeDataString(externalRequest.Protocol)}";
             try
             {
-                await _emailSender.SendInformationRequestedAsync(
-                    externalRequest.RequesterEmail, externalRequest.ExternalPortal.Project.Name,
-                    externalRequest.Protocol, request.Message, trackingPath, ct);
+                if (request.Action == ExternalRequestTriageAction.Rejected)
+                    await _emailSender.SendRequestRejectedAsync(
+                        externalRequest.RequesterEmail, externalRequest.ExternalPortal.Project.Name,
+                        externalRequest.Protocol, request.Reason!.Trim(), trackingPath, ct);
+                else
+                    await _emailSender.SendInformationRequestedAsync(
+                        externalRequest.RequesterEmail, externalRequest.ExternalPortal.Project.Name,
+                        externalRequest.Protocol, request.Message!, trackingPath, ct);
             }
             catch
             {
@@ -136,6 +140,11 @@ public class ApplyExternalRequestTriageCommandHandler
                 DomainException.Garantir(!string.IsNullOrWhiteSpace(request.Reason),
                     "Informe a justificativa da recusa.");
                 externalRequest.TriageStatus = ExternalRequestTriageStatus.Rejected;
+                // Só a justificativa escrita para o solicitante atravessa a fronteira pública (D28).
+                _portals.AddMessage(AddExternalRequestReplyCommandHandler.NewMessage(
+                    externalRequest, ExternalRequestMessageAuthor.Agent,
+                    request.ActorName, request.ActorId,
+                    $"Solicitação recusada. Justificativa: {request.Reason!.Trim()}"));
                 item.Archive();
                 return $"Solicitação recusada: {request.Reason!.Trim()}";
 
@@ -195,12 +204,10 @@ public class ApplyExternalRequestTriageCommandHandler
                     ? currentProject.Stages.FirstOrDefault(x => x.Id == request.StageId && x.BoardId == item.BoardId)
                     : currentProject.Stages.Where(x => x.BoardId == item.BoardId).OrderBy(x => x.Position).FirstOrDefault();
                 DomainException.Garantir(stage is not null, "Selecione uma coluna válida do Kanban.");
-                item.StageId = stage!.Id;
-                item.Stage = stage;
-                item.WorkflowStatusId = stage.WorkflowStatusId;
-                item.WorkflowStatus = currentProject.WorkflowStatuses.FirstOrDefault(x => x.Id == stage.WorkflowStatusId);
+                await EnterStageAsync(request, item, stage!, ct);
+                item.WorkflowStatus = currentProject.WorkflowStatuses.FirstOrDefault(x => x.Id == stage!.WorkflowStatusId);
                 externalRequest.TriageStatus = ExternalRequestTriageStatus.Routed;
-                return $"Solicitação enviada ao Kanban na coluna {stage.Name}.";
+                return $"Solicitação enviada ao Kanban na coluna {stage!.Name}.";
 
             case ExternalRequestTriageAction.MarkedDuplicate:
                 await AddLinkAsync(request, item, WorkItemLinkType.Duplicate, ct);
@@ -236,17 +243,41 @@ public class ApplyExternalRequestTriageCommandHandler
 
         item.BoardId = board.Id;
         item.Board = board;
-        item.StageId = destination.Id;
-        item.Stage = destination;
+        await EnterStageAsync(request, item, destination, ct);
         item.SprintId = null;
         item.Sprint = null;
         item.TeamId = board.TeamId;
-        item.WorkflowStatusId = destination.WorkflowStatusId;
         item.WorkflowStatus = destination.WorkflowStatus;
-        item.CompletedAt = destination.Category == StageCategory.Done ? DateTimeOffset.UtcNow : null;
         item.ResponsibleId = null;
         externalRequest.TriageStatus = ExternalRequestTriageStatus.Routed;
         return $"Solicitação relacionada ao projeto {project.Key} — {project.Name}.";
+    }
+
+    /// <summary>Entrada em coluna com os mesmos efeitos dos outros movimentos: histórico, conclusão e início.</summary>
+    private async Task EnterStageAsync(
+        ApplyExternalRequestTriageCommand request, WorkItem item, Stage destination, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (item.StageId != destination.Id)
+        {
+            var names = await _users.GetDisplayNamesAsync([request.ActorId], ct);
+            foreach (var history in item.StageHistories.Where(x => x.LeftAt is null))
+                history.LeftAt = now;
+            item.StageHistories.Add(new StageHistory
+            {
+                WorkItemId = item.Id,
+                StageId = destination.Id,
+                EnteredAt = now,
+                ActorId = request.ActorId,
+                ActorName = names.TryGetValue(request.ActorId, out var name) ? name : request.ActorName
+            });
+        }
+        item.StageId = destination.Id;
+        item.Stage = destination;
+        item.WorkflowStatusId = destination.WorkflowStatusId;
+        item.CompletedAt = destination.Category == StageCategory.Done ? item.CompletedAt ?? now : null;
+        if (destination.Category == StageCategory.InProgress && item.StartDate is null)
+            item.StartDate = DateOnly.FromDateTime(now.UtcDateTime);
     }
 
     private async Task AddLinkAsync(
