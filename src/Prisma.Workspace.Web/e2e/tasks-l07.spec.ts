@@ -20,6 +20,12 @@ type Task = { id: string; title: string; description: string | null; kind: numbe
   customFields: Array<{ fieldId: string; value: string | null }> };
 type Checklist = { id: string; text: string; done: boolean };
 const dialog = (page: Page) => page.locator('[role="dialog"][aria-describedby^="task-description-"]');
+const heading = (page: Page) => dialog(page).getByTitle('Clique duas vezes para editar o título');
+async function editTitle(page: Page, value: string) {
+  await dialog(page).getByRole('button', { name: 'Editar título', exact: true }).click();
+  await dialog(page).getByRole('textbox', { name: 'Editar título', exact: true }).fill(value);
+  await dialog(page).getByRole('textbox', { name: 'Editar título', exact: true }).press('Tab');
+}
 const responseTo = (page: Page, method: string, path: string, minimumStart = () => Number.NEGATIVE_INFINITY) => page.waitForResponse(response =>
   response.request().timing().startTime >= minimumStart() && response.request().method() === method && new URL(response.url()).pathname.toLowerCase() === path.toLowerCase());
 const task = (f: BoardFactory, id: string) => f.get<Task>(`/api/WorkItems/${id}`);
@@ -28,7 +34,7 @@ async function openTask(page: Page, projectId: string, id: string) {
   await page.goto(`/projects/${projectId}/backlog?item=${id}`, { waitUntil: 'domcontentloaded' });
   expect((await loaded).status()).toBe(200);
   await expect(dialog(page)).toHaveAttribute('aria-describedby', `task-description-${id}`);
-  await expect(dialog(page).getByLabel('Título', { exact: true })).toBeVisible();
+  await expect(heading(page)).toBeVisible();
 }
 async function closedTask(page: Page) {
   await expect(dialog(page)).toBeHidden();
@@ -94,7 +100,7 @@ test('L07 criar tarefa pela UI persiste ID, quadro, coluna e campos informados',
     expect(await task(f, id)).toMatchObject({ id, title, description, boardId: board.id, stageId: column.id,
       priority: 2, estimatedHours: 2.5, responsibleId: f.actorId, isArchived: false });
     await openTask(page, f.projectId, id);
-    await expect(dialog(page).getByLabel('Título', { exact: true })).toHaveValue(title);
+    await expect(heading(page)).toHaveText(title);
   }, 'L07');
 });
 
@@ -105,10 +111,7 @@ test('L07 editar título, descrição rica, prioridade, datas e responsável per
     const person = await f.member();
     await openTask(page, f.projectId, original.id);
     const title = f.name('editada'); const description = f.name('descrição editada');
-    await saveTask(page, original.id, async () => {
-      await dialog(page).getByLabel('Título', { exact: true }).fill(title);
-      await dialog(page).getByLabel('Título', { exact: true }).press('Tab');
-    });
+    await saveTask(page, original.id, () => editTitle(page, title));
     const editor = dialog(page).getByRole('region', { name: 'Editor da descrição', exact: true });
     await saveTask(page, original.id, async () => {
       await editor.getByRole('textbox', { name: 'Descrição da tarefa', exact: true }).fill(description);
@@ -126,7 +129,7 @@ test('L07 editar título, descrição rica, prioridade, datas e responsável per
     });
     await saveTask(page, original.id, () => dialog(page).getByRole('combobox', { name: 'Responsável principal', exact: true }).selectOption(person.id));
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(dialog(page).getByLabel('Título', { exact: true })).toHaveValue(title);
+    await expect(heading(page)).toHaveText(title);
     await expect(dialog(page).getByRole('textbox', { name: 'Descrição da tarefa', exact: true })).toContainText(description);
     await expect(dialog(page).getByRole('combobox', { name: 'Prioridade', exact: true })).toHaveValue('3');
     await expect(dialog(page).getByLabel('Data de início', { exact: true })).toHaveValue('2026-11-01');
@@ -276,13 +279,15 @@ test('L07 leitor não edita nem arquiva tarefa pela UI ou API', async ({ page, r
     }, viewer);
     await openTask(page, f.projectId, original.id);
     // A tela não oferece o que a API recusa acima.
-    await expect(dialog(page).getByLabel('Título', { exact: true })).toHaveValue(before.title);
-    await expect(dialog(page).getByLabel('Título', { exact: true })).toBeDisabled();
-    await expect(dialog(page).getByRole('button', { name: 'Seguir tarefa', exact: true }).last()).toBeVisible();
+    await expect(heading(page)).toHaveText(before.title);
+    await expect(dialog(page).getByRole('button', { name: 'Editar título', exact: true })).toHaveCount(0);
+    await heading(page).dblclick();
+    await expect(dialog(page).getByRole('textbox', { name: 'Editar título', exact: true })).toHaveCount(0);
+    await expect(dialog(page).getByTitle('Seguir tarefa')).toBeVisible();
     await expect(dialog(page).getByRole('button', { name: 'Arquivar', exact: true })).toHaveCount(0);
     await expect(dialog(page).getByRole('button', { name: 'Duplicar', exact: true })).toHaveCount(0);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(dialog(page).getByLabel('Título', { exact: true })).toHaveValue(before.title);
+    await expect(heading(page)).toHaveText(before.title);
     expect(await task(f, original.id)).toMatchObject({ title: before.title, isArchived: false, version: before.version });
   }, 'L07');
 });

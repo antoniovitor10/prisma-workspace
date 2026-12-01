@@ -73,10 +73,6 @@ const BrandLink = styled(Link)`
   white-space: nowrap;
   text-decoration: none;
 
-  > .label {
-    @media (max-width: 1320px) { display: none; }
-  }
-
   > .label em {
     font-style: normal;
     font-weight: 500;
@@ -138,19 +134,6 @@ const NavItem = styled(NavLink)`
     font-weight: 800;
   }
 
-  /* Em notebooks, preserva todos os rótulos e recupera espaço ocultando os ícones. */
-  @media (max-width: 1320px) {
-    > svg { display: none; }
-  }
-
-  /* Antes do menu mobile, cada destino vira um ícone com nome acessível e tooltip. */
-  @media (max-width: 1100px) {
-    width: 34px;
-    justify-content: center;
-    padding: 0;
-    > svg { display: block; }
-    > .nav-label { display: none; }
-  }
 `;
 
 const Spacer = styled.div`flex: 1;`;
@@ -184,7 +167,6 @@ const SearchButton = styled.button`
   }
 
   &:hover { border-color: ${({ theme }) => theme.color.borderStrong}; box-shadow: ${({ theme }) => theme.shadow.sm}; }
-  @media (max-width: 1320px) { width: 34px; min-width: 34px; flex: 0 0 34px; span, kbd { display: none; } }
 `;
 
 const OrganizationPicker = styled.label`
@@ -206,8 +188,6 @@ const OrganizationPicker = styled.label`
     font-size: 13px;
     font-weight: 750;
   }
-
-  @media (max-width: 1320px) { svg { display: none; } select { width: 110px; } }
 
   @media (max-width: 600px) {
     position: relative;
@@ -256,7 +236,6 @@ const Primary = styled.button`
 
   box-shadow: 0 6px 16px rgba(79,70,229,.2);
   &:hover { transform: translateY(-1px); box-shadow: 0 9px 20px rgba(219,39,119,.24); }
-  @media (max-width: 1100px) { padding: 0 9px; span { display: none; } }
 `;
 
 
@@ -276,8 +255,38 @@ const ActiveTimer = styled.button`
   font-weight: 800;
 
   span { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @media (max-width: 1320px) { span { display: none; } }
   @media (max-width: 520px) { display: none; }
+`;
+
+/**
+ * A barra se compacta pelo espaço dela, não pela janela: dentro de um projeto o menu lateral ocupa parte da
+ * largura. Organização e cronômetro só existem para quem os usa, então o limite considera a presença deles.
+ */
+const TopBar = styled(Bar)<{ $organizations: boolean; $timer: boolean }>`
+  container: topbar / inline-size;
+
+  /* Preserva os rótulos e recupera espaço ocultando ícones e encolhendo a busca. */
+  @container topbar (max-width: ${({ $organizations, $timer }) => 1120 + ($organizations ? 225 : 0) + ($timer ? 230 : 0)}px) {
+    ${BrandLink} > .label { display: none; }
+    ${NavItem} > svg { display: none; }
+    ${SearchButton} { width: 34px; min-width: 34px; flex: 0 0 34px; span, kbd { display: none; } }
+    ${OrganizationPicker} > svg { display: none; }
+    ${OrganizationPicker} select { width: 110px; }
+    ${ActiveTimer} span { display: none; }
+  }
+
+  /* Antes do menu mobile, cada destino vira um ícone com nome acessível e tooltip. */
+  @container topbar (max-width: ${({ $organizations, $timer }) => 900 + ($organizations ? 125 : 0) + ($timer ? 130 : 0)}px) {
+    ${NavItem} { width: 34px; justify-content: center; padding: 0; }
+    ${NavItem} > svg { display: block; }
+    ${NavItem} > .nav-label { display: none; }
+    ${Primary} { padding: 0 9px; span { display: none; } }
+  }
+
+  @media (max-width: 600px) {
+    ${OrganizationPicker} > svg { display: block; }
+    ${OrganizationPicker} select { width: 34px; }
+  }
 `;
 
 /* ─── mobile menu button ─── */
@@ -618,7 +627,7 @@ export function Topbar() {
 
   return (
     <>
-      <Bar>
+      <TopBar $organizations={organizations.length > 1} $timer={Boolean(timer)}>
         {/* mobile hamburger */}
         <HamburgerButton
           ref={hamburgerRef}
@@ -793,7 +802,7 @@ export function Topbar() {
             </AccountDropdown>
           )}
         </AccountWrap>
-      </Bar>
+      </TopBar>
 
       <MyTimeDialog
         open={myTimeOpen}
