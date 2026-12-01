@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
   ChevronDown,
@@ -29,6 +29,9 @@ import { visibleNavEntries } from './navigation';
 import { previewMode } from '../preview';
 import { api } from '../services/api';
 import { useThemeMode } from '../styles/ThemeMode';
+import { MyTimeDialog } from '../features/time/MyTimeDialog';
+import { formatClock } from '../features/time/myTime';
+import { useActiveTimer } from '../features/time/useActiveTimer';
 import { PageHelpButton } from '../features/help/PageHelpButton';
 
 /* ─── layout ─── */
@@ -460,19 +463,6 @@ const Toast = styled.div`
 
 /* ─── types ─── */
 
-interface ActiveTimerDto {
-  workItemId: string;
-  workItemTitle?: string;
-  startedAt: string;
-}
-
-const formatTime = (seconds: number) => {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
-};
-
 /* ─── component ─── */
 
 export function Topbar() {
@@ -486,11 +476,11 @@ export function Topbar() {
   const [createOpen, setCreateOpen] = useState(false);
   const [kindMenuOpen, setKindMenuOpen] = useState(false);
   const [createKind, setCreateKind] = useState<number>(WorkItemKind.Task);
-  const [elapsed, setElapsed] = useState(0);
   const [toast, setToast] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [newOrganizationOpen, setNewOrganizationOpen] = useState(false);
+  const [myTimeOpen, setMyTimeOpen] = useState(false);
   const organizationCreation = useQuery({
     queryKey: ['organizations', 'creation'],
     queryFn: () => api.getOrganizationCreation(),
@@ -524,19 +514,7 @@ export function Topbar() {
   const currentProjectId = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
 
   /* timer */
-  const { data: timer = null } = useQuery<ActiveTimerDto | null>({
-    queryKey: ['active-timer'],
-    queryFn: () => api.getMyActiveTimer(),
-    retry: false,
-    enabled: !previewMode,
-    refetchInterval: 20_000,
-  });
-  const stopTimer = useMutation({
-    mutationFn: (workItemId: string) => api.stopTimer(workItemId),
-    onSuccess: () => queryClient.setQueryData(['active-timer'], null),
-    // As telas com cronômetro próprio (quadro, Meu trabalho) só sabem da parada por este evento.
-    onSettled: () => { window.dispatchEvent(new Event('timer-change')); },
-  });
+  const { timer, elapsed, stopTimer } = useActiveTimer();
 
   useEffect(() => {
     if (!kindMenuOpen) return;
@@ -571,26 +549,6 @@ export function Topbar() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
-
-  /* timer-change event */
-  useEffect(() => {
-    const refresh = () =>
-      queryClient.invalidateQueries({ queryKey: ['active-timer'] });
-    window.addEventListener('timer-change', refresh);
-    return () => window.removeEventListener('timer-change', refresh);
-  }, [queryClient]);
-
-  /* timer tick */
-  useEffect(() => {
-    if (!timer) { setElapsed(0); return; }
-    const tick = () =>
-      setElapsed(
-        Math.max(0, Math.floor((Date.now() - new Date(timer.startedAt).getTime()) / 1000)),
-      );
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [timer]);
 
   /* toast auto-hide */
   useEffect(() => {
@@ -722,7 +680,7 @@ export function Topbar() {
           >
             <Clock size={13} />
             <span>{timer.workItemTitle ?? 'Tarefa'}</span>
-            {formatTime(elapsed)}
+            {formatClock(elapsed)}
             <Square size={11} />
           </ActiveTimer>
         )}
@@ -793,6 +751,14 @@ export function Topbar() {
           </Avatar>
           {accountOpen && (
             <AccountDropdown role="menu">
+              {canUseWorkspace && (
+                <DropItem
+                  role="menuitem"
+                  onClick={() => { setAccountOpen(false); setMyTimeOpen(true); }}
+                >
+                  <Clock size={14} />Meu Tempo
+                </DropItem>
+              )}
               {canConfigure && (
                 <DropItem
                   role="menuitem"
@@ -823,6 +789,12 @@ export function Topbar() {
           )}
         </AccountWrap>
       </Bar>
+
+      <MyTimeDialog
+        open={myTimeOpen}
+        onClose={() => setMyTimeOpen(false)}
+        onChanged={() => queryClient.invalidateQueries({ queryKey: ['my-weekly-time'] })}
+      />
 
       {newOrganizationOpen && (
         <NewOrganizationDialog

@@ -176,9 +176,12 @@ public sealed class GitDeliveryProcessor(IMethodGitStore store, IGitProvider pro
     {
         var knownLinks = await store.GetTaskLinksAsync(task.WorkItemId, ct);
         var repositories = await store.ListRepositoriesAsync(task.ProjectId, ct);
-        if (repositories.Any(r => !r.Enabled)) return new(false, false, false, false, "git_repository_disabled");
+        // Só um repositório pausado que já tenha PR ou branch desta task deixa a visão incompleta;
+        // os demais pausados não podem travar o merge dos repositórios ativos.
+        if (repositories.Any(r => !r.Enabled && knownLinks.Any(link => link.IntegrationId == r.Id)))
+            return new(false, false, false, false, "git_repository_disabled");
         var otherOpen = false; var changes = false; var closedAfterMerge = false;
-        foreach (var repository in repositories)
+        foreach (var repository in repositories.Where(r => r.Enabled))
         {
             var read = await provider.ListPullRequestsForCycleAsync(repository, task.AuthorizedAtUtc!.Value, ct);
             if (!read.Complete) return new(false, otherOpen, changes, closedAfterMerge, read.IncompleteReason);

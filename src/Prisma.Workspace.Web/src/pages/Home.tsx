@@ -17,8 +17,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Page } from '../components/PageLayout';
+import { FavoriteBoardPanel } from '../features/home/FavoriteBoardPanel';
+import { Empty, Panel, PanelHeader } from '../features/home/HomePanel.styles';
+import { MyTimePanel } from '../features/home/MyTimePanel';
 import { useOrganization } from '../features/organizations/OrganizationState';
 import { api } from '../services/api';
+import { dueLabel } from '../utils/dueLabel';
 import type { ProjectSummary } from './Projects';
 
 interface HomeTask {
@@ -55,7 +59,7 @@ interface HomeDashboard {
   }>;
 }
 
-const HomePage = styled(Page)`display:grid;gap:18px;`;
+const HomePage = styled(Page)`display:grid;grid-template-columns:minmax(0,1fr);gap:18px;`;
 const Welcome = styled.section`
   position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:26px;
   min-height:200px;padding:30px 32px;overflow:hidden;border:1px solid ${({theme})=>theme.color.border};
@@ -92,12 +96,6 @@ const Metric = styled.button<{$tone?:'danger'|'warning'|'brand'}>`
   &:hover{transform:translateY(-1px);border-color:${({theme})=>theme.color.borderStrong};box-shadow:${({theme})=>theme.shadow.md};}
 `;
 const MainGrid = styled.div`display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,.8fr);gap:16px;align-items:start;@media(max-width:1020px){grid-template-columns:1fr;}`;
-const Panel = styled.section`overflow:hidden;border:1px solid ${({theme})=>theme.color.border};border-radius:${({theme})=>theme.radius.card};background:${({theme})=>theme.color.surface};box-shadow:${({theme})=>theme.shadow.sm};`;
-const PanelHeader = styled.header`
-  display:flex;align-items:center;gap:9px;min-height:58px;padding:12px 16px;border-bottom:1px solid ${({theme})=>theme.color.border};
-  .title{min-width:0;}h2{font-size:14px;letter-spacing:-.01em;}p{margin-top:3px;color:${({theme})=>theme.color.textMuted};font-size:11.5px;}
-  button{display:flex;align-items:center;gap:5px;margin-left:auto;color:${({theme})=>theme.color.brand};font-size:12px;font-weight:800;}
-`;
 const TaskList = styled.div`display:grid;`;
 const TaskRow = styled.button<{$late?:boolean}>`
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:13px 16px;text-align:left;
@@ -122,7 +120,6 @@ const Quick = styled.button`
   svg{color:${({theme})=>theme.color.brand};}strong{font-size:12px;}span{color:${({theme})=>theme.color.textMuted};font-size:10.5px;line-height:1.35;}
   &:hover{border-color:${({theme})=>theme.color.brand};background:color-mix(in srgb, ${({theme})=>theme.color.brand} 5%, ${({theme})=>theme.color.surface});}
 `;
-const Empty = styled.div`display:grid;min-height:170px;place-items:center;padding:28px;color:${({theme})=>theme.color.textMuted};font-size:13px;text-align:center;`;
 const ErrorBox = styled.div`padding:13px 16px;border:1px solid color-mix(in srgb, ${({theme})=>theme.color.danger} 34%, ${({theme})=>theme.color.border});border-radius:${({theme})=>theme.radius.md};background:color-mix(in srgb, ${({theme})=>theme.color.danger} 5%, ${({theme})=>theme.color.surface});color:${({theme})=>theme.color.danger};font-size:13px;`;
 
 function greeting() {
@@ -130,11 +127,6 @@ function greeting() {
   if (hour < 12) return 'Bom dia';
   if (hour < 18) return 'Boa tarde';
   return 'Boa noite';
-}
-
-function dueLabel(date?: string | null) {
-  if (!date) return 'Sem prazo';
-  return new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 }
 
 export function Home() {
@@ -170,6 +162,9 @@ export function Home() {
     </Welcome>
 
     {hasError && <ErrorBox role="alert">Parte da visão geral não pôde ser carregada. Os atalhos continuam disponíveis.</ErrorBox>}
+
+    <MyTimePanel/>
+    <FavoriteBoardPanel projects={projectsQuery.data ?? []}/>
 
     <Metrics aria-label="Resumo do trabalho">
       <Metric onClick={() => navigate('/me/tasks')}><span className="icon"><ListChecks size={18}/></span><span>Atribuídas<strong>{summary?.assigned ?? '—'}</strong></span><ArrowRight size={14}/></Metric>

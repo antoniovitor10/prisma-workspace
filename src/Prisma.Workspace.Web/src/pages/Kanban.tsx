@@ -34,7 +34,6 @@ import {
   FolderPlus,
   AlertTriangle,
   Users,
-  X,
   Paperclip,
   CheckSquare,
   Trash2,
@@ -79,8 +78,6 @@ import {
   ModalOverlay,
   Modal,
   ModalTitle,
-  DetailText,
-  SmallButton,
   ModalForm,
   FormRow,
   Input,
@@ -92,19 +89,11 @@ import {
   CancelButton,
   TimerWrapper,
   PlayIcon,
-  TempoGrid,
-  TempoDay,
-  TempoDayLabel,
-  TempoBarTrack,
-  TempoBarFill,
-  TempoEmptyHours,
-  TempoOverBadge,
-  TempoPct,
-  TempoAdjust,
-  TempoTodayBadge,
 } from './Kanban.styles';
 import { StageCategory, stageCategoryOptions, type StageCategoryValue } from '../features/workflow/stageCategories';
-import { TimeEntryRow, type TimeEntryRowData } from '../features/task/TimeEntryRow';
+import { MyTimeDialog } from '../features/time/MyTimeDialog';
+import { FavoriteBoardButton } from '../features/board/FavoriteBoardButton';
+import { recordBoardOpened } from '../features/board/boardPreferences';
 import { ActionButton } from '../components/ActionButton';
 
 
@@ -266,18 +255,6 @@ interface TimeEntry {
 }
 
 
-interface DailyTime {
-  date: string;
-  totalSeconds: number;
-  totalHours: number;
-}
-
-interface WeeklyTime {
-  weekStart: string;
-  days: DailyTime[];
-}
-
-
 export const Kanban: React.FC = () => {
   /**
    * Duas entradas para a mesma tela:
@@ -366,46 +343,6 @@ export const Kanban: React.FC = () => {
   const [editStageError, setEditStageError] = useState('');
   const [showItemModal, setShowItemModal] = useState(false);
   const [showTempoModal, setShowTempoModal] = useState(false);
-  const [weeklyTime, setWeeklyTime] = useState<WeeklyTime | null>(null);
-  const [weekStart, setWeekStart] = useState<string | undefined>(undefined);
-  const [loadingWeekly, setLoadingWeekly] = useState(false);
-  const [adjustDay, setAdjustDay] = useState<string | null>(null);
-  const [adjustTaskId, setAdjustTaskId] = useState('');
-  const [adjustMinutes, setAdjustMinutes] = useState<number | undefined>(undefined);
-  const [adjustTasks, setAdjustTasks] = useState<{ id: string; title: string; boardName: string }[]>([]);
-  const [adjustTab, setAdjustTab] = useState<'tarefas' | 'justificar'>('tarefas');
-  const [dailyByTask, setDailyByTask] = useState<{ workItemId: string; title: string; seconds: number; entries?: TimeEntryRowData[] }[]>([]);
-  const [justifications, setJustifications] = useState<{ id: string; reason: string; hours: number }[]>([]);
-  const [justReason, setJustReason] = useState('');
-  const [justHours, setJustHours] = useState<number | undefined>(undefined);
-
-  const loadAdjustData = useCallback(async (date: string) => {
-    try {
-      const [daily, just] = await Promise.all([api.getDailyByTask(date), api.getJustifications(date)]);
-      setDailyByTask(daily);
-      setJustifications(just);
-    } catch { /* silencioso */ }
-  }, []);
-
-  const submitJustification = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!adjustDay || !justReason.trim() || !justHours) return;
-    try {
-      await api.addJustification(adjustDay, justReason.trim(), justHours);
-      setJustReason('');
-      setJustHours(undefined);
-      await loadAdjustData(adjustDay);
-    } catch (e) {
-      console.error(e);
-      alert('Erro ao justificar o dia.');
-    }
-  };
-
-  const removeJustification = async (id: string) => {
-    if (!adjustDay) return;
-    await api.deleteJustification(id);
-    await loadAdjustData(adjustDay);
-  };
   const [selectedItem, setSelectedItem] = useState<WorkItem | null>(null);
   const [targetStageIdForNewItem, setTargetStageIdForNewItem] = useState<string | null>(null);
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
@@ -471,6 +408,7 @@ export const Kanban: React.FC = () => {
   const [newItemKind, setNewItemKind] = useState<number>(WorkItemKind.Task);
   const [newItemResponsibleId, setNewItemResponsibleId] = useState('');
   const [newItemParticipantIds, setNewItemParticipantIds] = useState<string[]>([]);
+  const [newItemSprintId, setNewItemSprintId] = useState('');
 
   // Timer persistido em TimeEntry.
   const [runningItemId, setRunningItemId] = useState<string | null>(null);
@@ -540,6 +478,7 @@ export const Kanban: React.FC = () => {
       if (contextChanged) setSelectedItemIds(new Set());
       else setSelectedItemIds(current => new Set([...current].filter(id => currentIds.has(id))));
       loadedBoardContextRef.current = contextKey;
+      if (contextChanged) recordBoardOpened(boardId);
       setBoardDataStatus('ready');
     } catch (e) {
       if (requestId !== boardDataRequestRef.current) return;
@@ -594,94 +533,15 @@ export const Kanban: React.FC = () => {
     api.getProjectSprints(projectId)
       .then((items: SprintOptionDto[]) => setBoardSprints(items.filter(item => item.status === 1 || item.status === 2)))
       .catch(() => setBoardSprints([]));
-    api.getAssignableUsers(projectId).then(setAssignableUsers).catch(() => setAssignableUsers([]));
+    // Na criação, quem não pode atribuir recebe só a si mesmo e consegue assumir o próprio card.
+    api.getAssignableUsers(projectId, true).then(setAssignableUsers).catch(() => setAssignableUsers([]));
   }, [selectedBoardId, boards, modoProjeto, urlProjectId]);
 
 
 
-  const loadWeekly = useCallback(async (ws?: string) => {
-    setLoadingWeekly(true);
-    try {
-      const data = await api.getMyWeeklyTime(ws) as WeeklyTime;
-      setWeeklyTime(data);
-      setWeekStart(data?.weekStart);
-    } catch (e) {
-      console.error(e);
-      alert('Erro ao carregar seu tempo semanal.');
-    } finally {
-      setLoadingWeekly(false);
-    }
-  }, []);
-
-  const shiftWeek = (deltaDays: number) => {
-    if (!weekStart) return;
-    const d = new Date(`${weekStart}T12:00:00`);
-    d.setDate(d.getDate() + deltaDays);
-    return loadWeekly(d.toISOString().slice(0, 10));
-  };
-
   const localDateStr = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const todayStr = () => localDateStr(new Date());
-  const formatDayLabel = (dateStr: string) => {
-    const d = new Date(`${dateStr}T12:00:00`);
-    const wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()];
-    return `${wd} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-  };
-  const formatWeekLabel = (ws: string) => {
-    const d = new Date(`${ws}T12:00:00`);
-    return `Semana de ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-  };
-  const fmtHm = (secs: number) => {
-    const total = Math.max(0, Math.round(secs));
-    const h = Math.floor(total / 3600);
-    const m = Math.round((total % 3600) / 60);
-    return `${h}h${String(m).padStart(2, '0')}`;
-  };
-
-  const loadAllTasks = useCallback(async () => {
-    try {
-      const bs = await api.getBoards() as { id: string; name: string }[];
-      const lists = await Promise.all(
-        bs.map(b => api.getWorkItems(b.id).then((items: WorkItem[]) =>
-          items.map(it => ({ id: it.id, title: it.title, boardName: b.name }))
-        ))
-      );
-      setAdjustTasks(lists.flat());
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const refreshAdjustedTime = async () => {
-    await Promise.all([
-      adjustDay ? loadAdjustData(adjustDay) : undefined,
-      loadWeekly(weeklyTime?.weekStart),
-      selectedBoardId ? loadBoardData(selectedBoardId) : undefined,
-    ]);
-  };
-
-  const submitAdjust = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!adjustDay || !adjustTaskId || !adjustMinutes) return;
-    try {
-      const start = new Date(`${adjustDay}T09:00:00-03:00`);
-      const end = new Date(start.getTime() + adjustMinutes * 60000);
-      await api.createManualTimeEntry({
-        workItemId: adjustTaskId,
-        startedAt: start.toISOString(),
-        endedAt: end.toISOString(),
-        note: 'Ajuste manual'
-      });
-      setAdjustMinutes(undefined);
-      setAdjustTaskId('');
-      setAdjustDay(null);
-      await loadWeekly(weeklyTime?.weekStart);
-    } catch (e) {
-      console.error(e);
-      alert('Erro ao ajustar o tempo.');
-    }
-  };
 
   const loadRunningTimer = useCallback(async () => {
     try {
@@ -933,6 +793,9 @@ export const Kanban: React.FC = () => {
     }
   };
 
+  // Sprint escolhida e depois encerrada, ou de outro projeto, volta a ser Product Backlog.
+  const selectedNewItemSprintId = boardSprints.some(sprint => sprint.id === newItemSprintId) ? newItemSprintId : '';
+
   const handleCreateWorkItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemTitle.trim() || !selectedBoardId) return;
@@ -952,6 +815,7 @@ export const Kanban: React.FC = () => {
         kind: newItemKind,
         responsibleId: newItemResponsibleId || undefined,
         participantIds: newItemParticipantIds.filter(id => id !== newItemResponsibleId),
+        sprintId: selectedNewItemSprintId || undefined,
       });
 
       // Reset
@@ -963,10 +827,11 @@ export const Kanban: React.FC = () => {
       setNewItemKind(WorkItemKind.Task);
       setNewItemResponsibleId('');
       setNewItemParticipantIds([]);
+      setNewItemSprintId('');
       setShowItemModal(false);
       await loadBoardData(selectedBoardId);
-    } catch {
-      alert('Erro ao criar cartão');
+    } catch (err) {
+      alert((err as Error).message || 'Erro ao criar cartão');
     }
   };
 
@@ -1313,6 +1178,8 @@ export const Kanban: React.FC = () => {
               )}
             </Select>
 
+            {canRenderBoard && <FavoriteBoardButton boardId={selectedBoardId} />}
+
             <ToolbarButton onClick={() => {
               setShowBoardModal(true);
               setNewBoardName('');
@@ -1338,7 +1205,7 @@ export const Kanban: React.FC = () => {
               </ToolbarButton>
             )}
 
-            <ToolbarButton onClick={() => { setShowTempoModal(true); loadWeekly(); }}>
+            <ToolbarButton onClick={() => setShowTempoModal(true)}>
               <Clock size={16} />
               <span>Meu Tempo</span>
             </ToolbarButton>
@@ -2098,6 +1965,20 @@ export const Kanban: React.FC = () => {
                   />
                 </div>
               </FormRow>
+              <div>
+                <label htmlFor="new-card-sprint" style={{ fontSize: '14px', display: 'block', marginBottom: 4 }}>Sprint</label>
+                <Select
+                  id="new-card-sprint"
+                  style={{ width: '100%' }}
+                  value={selectedNewItemSprintId}
+                  onChange={e => setNewItemSprintId(e.target.value)}
+                >
+                  <option value="">Product Backlog</option>
+                  {[...boardSprints].sort((a, b) => b.status - a.status).map(sprint => (
+                    <option key={sprint.id} value={sprint.id}>{sprint.name} ({sprint.status === 2 ? 'ativa' : 'planejada'})</option>
+                  ))}
+                </Select>
+              </div>
               <FormRow>
                 <div>
                   <label style={{ fontSize: '14px', display: 'block', marginBottom: 4 }}>Responsável principal</label>
@@ -2174,177 +2055,11 @@ export const Kanban: React.FC = () => {
         onOpenSubtask={workItemId=>{void api.getWorkItemDetails(workItemId).then(details=>setSelectedItem(details as unknown as WorkItem));}}
       />
 
-      {showTempoModal && (
-        <ModalOverlay onClick={() => setShowTempoModal(false)}>
-          <Modal wide onClick={event => event.stopPropagation()}>
-            <ModalTitle>Meu Tempo</ModalTitle>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '8px' }}>
-              <SmallButton as={ActionButton} type="button" loadingLabel="Carregando semana anterior" onClick={() => shiftWeek(-7)}>
-                <ChevronLeft size={14} />
-                <span>Anterior</span>
-              </SmallButton>
-              <strong>{weeklyTime ? formatWeekLabel(weeklyTime.weekStart) : '—'}</strong>
-              <SmallButton as={ActionButton} type="button" loadingLabel="Carregando próxima semana" onClick={() => shiftWeek(7)}>
-                <span>Próxima</span>
-                <ChevronRight size={14} />
-              </SmallButton>
-            </div>
-
-            {loadingWeekly ? (
-              <DetailText>Carregando...</DetailText>
-            ) : (
-              <>
-                <TempoGrid>
-                  {weeklyTime?.days.map(day => {
-                    const goalSecs = 8 * 3600;
-                    const pctRaw = (day.totalSeconds / goalSecs) * 100;
-                    const pct = Math.round(pctRaw);
-                    const heightPct = day.totalSeconds > 0 ? Math.min(100, Math.max(14, pctRaw)) : 0;
-                    const isToday = day.date === todayStr();
-                    const overSecs = day.totalSeconds - goalSecs;
-                    return (
-                      <TempoDay key={day.date}>
-                        <TempoBarTrack>
-                          {isToday && <TempoTodayBadge>HOJE</TempoTodayBadge>}
-                          {overSecs > 0 && <TempoOverBadge>+{fmtHm(overSecs)}</TempoOverBadge>}
-                          {day.totalSeconds > 0 ? (
-                            <TempoBarFill $pct={heightPct} $today={isToday}>
-                              <span>{fmtHm(day.totalSeconds)}</span>
-                            </TempoBarFill>
-                          ) : (
-                            <TempoEmptyHours>0h00</TempoEmptyHours>
-                          )}
-                        </TempoBarTrack>
-                        <TempoPct $over={pct >= 100}>{day.totalSeconds > 0 ? `${pct}%` : '0%'}</TempoPct>
-                        <TempoAdjust
-                          type="button"
-                          onClick={() => { setAdjustDay(day.date); setAdjustTaskId(''); setAdjustMinutes(undefined); setAdjustTab('tarefas'); loadAllTasks(); loadAdjustData(day.date); }}
-                        >
-                          Ajustar
-                        </TempoAdjust>
-                        <TempoDayLabel>{formatDayLabel(day.date)}</TempoDayLabel>
-                      </TempoDay>
-                    );
-                  })}
-                </TempoGrid>
-                <DetailText style={{ textAlign: 'center', marginTop: '8px' }}>
-                  Meta diária: 8h. Total da semana:{' '}
-                  <strong>
-                    {fmtHm((weeklyTime?.days || []).reduce((acc, d) => acc + d.totalSeconds, 0))}
-                  </strong>
-                </DetailText>
-              </>
-            )}
-
-            <ModalActions>
-              <CancelButton type="button" onClick={() => setShowTempoModal(false)}>Fechar</CancelButton>
-            </ModalActions>
-          </Modal>
-        </ModalOverlay>
-      )}
-      {adjustDay && (
-        <ModalOverlay onClick={() => setAdjustDay(null)}>
-          <Modal onClick={event => event.stopPropagation()}>
-            <ModalTitle>Ajustar: {formatDayLabel(adjustDay)}</ModalTitle>
-
-            <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid #E2E8F0', marginBottom: 16 }}>
-              <button type="button" onClick={() => setAdjustTab('tarefas')} style={{ padding: '8px 14px', fontSize: 15, fontWeight: 700, color: adjustTab === 'tarefas' ? '#1E7BD7' : '#64748B', borderBottom: `2px solid ${adjustTab === 'tarefas' ? '#1E7BD7' : 'transparent'}`, marginBottom: -1 }}>Ajustar tarefas</button>
-              <button type="button" onClick={() => setAdjustTab('justificar')} style={{ padding: '8px 14px', fontSize: 15, fontWeight: 700, color: adjustTab === 'justificar' ? '#1E7BD7' : '#64748B', borderBottom: `2px solid ${adjustTab === 'justificar' ? '#1E7BD7' : 'transparent'}`, marginBottom: -1 }}>Justificar o dia</button>
-            </div>
-
-            {adjustTab === 'tarefas' && (
-              <>
-                {dailyByTask.length > 0 && (
-                  <div style={{ marginBottom: 14 }}>
-                    <DetailText style={{ fontWeight: 700, marginBottom: 6 }}>Horas neste dia por tarefa</DetailText>
-                    {dailyByTask.map(d => (
-                      <div key={d.workItemId} style={{ padding: '4px 0' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, color: theme.color.text }}>
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{d.title}</span>
-                          <strong>{fmtHm(d.seconds)}</strong>
-                        </div>
-                        {d.entries?.map(entry => (
-                          <TimeEntryRow key={entry.id} entry={entry} own onChanged={refreshAdjustedTime} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <DetailText style={{ marginBottom: '12px' }}>
-                  Para diminuir ou corrigir, use Alterar ou Excluir no apontamento. Para somar, adicione tempo a uma tarefa neste dia.
-                </DetailText>
-                {adjustTasks.length === 0 ? (
-                  <DetailText>Nenhuma tarefa encontrada.</DetailText>
-                ) : (
-                  <ModalForm onSubmit={trackSubmit('adjust', async e => { await submitAdjust(e); if (adjustDay) await loadAdjustData(adjustDay); })}>
-                    <Select value={adjustTaskId} onChange={e => setAdjustTaskId(e.target.value)}>
-                      <option value="">Selecionar tarefa</option>
-                      {adjustTasks.map(t => (
-                        <option key={t.id} value={t.id}>{t.boardName} — {t.title}</option>
-                      ))}
-                    </Select>
-                    <Input
-                      type="number"
-                      min="1"
-                      placeholder="Minutos a adicionar"
-                      value={adjustMinutes || ''}
-                      onChange={e => setAdjustMinutes(e.target.value ? Number(e.target.value) : undefined)}
-                    />
-                    <ModalActions>
-                      <CancelButton type="button" onClick={() => setAdjustDay(null)}>Fechar</CancelButton>
-                      <SubmitButton as={ActionButton} type="submit" disabled={!adjustTaskId || !adjustMinutes} loading={pendingForm === 'adjust'} loadingLabel="Adicionando tempo">Adicionar</SubmitButton>
-                    </ModalActions>
-                  </ModalForm>
-                )}
-              </>
-            )}
-
-            {adjustTab === 'justificar' && (
-              <>
-                <DetailText style={{ marginBottom: '12px' }}>
-                  Justifique o dia (férias, atestado, feriado). Abate da meta de 8h.
-                </DetailText>
-                {justifications.length > 0 && (
-                  <div style={{ marginBottom: 14 }}>
-                    {justifications.map(j => (
-                      <div key={j.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 15, padding: '6px 0', color: '#334155' }}>
-                        <span>{j.reason}</span>
-                        <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
-                          <strong>{j.hours}h</strong>
-                          <ActionButton type="button" aria-label={`Remover justificativa ${j.reason}`} loadingLabel="Removendo justificativa" onClick={() => removeJustification(j.id)} style={{ color: '#CBD5E1' }}><X size={14} /></ActionButton>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <ModalForm onSubmit={trackSubmit('justification', submitJustification)}>
-                  <Select value={justReason} onChange={e => setJustReason(e.target.value)}>
-                    <option value="">Motivo</option>
-                    <option value="Férias">Férias</option>
-                    <option value="Atestado">Atestado</option>
-                    <option value="Feriado">Feriado</option>
-                    <option value="Folga">Folga</option>
-                    <option value="Outro">Outro</option>
-                  </Select>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="24"
-                    placeholder="Horas"
-                    value={justHours || ''}
-                    onChange={e => setJustHours(e.target.value ? Number(e.target.value) : undefined)}
-                  />
-                  <ModalActions>
-                    <CancelButton type="button" onClick={() => setAdjustDay(null)}>Fechar</CancelButton>
-                    <SubmitButton as={ActionButton} type="submit" disabled={!justReason || !justHours} loading={pendingForm === 'justification'} loadingLabel="Justificando o dia">Justificar</SubmitButton>
-                  </ModalActions>
-                </ModalForm>
-              </>
-            )}
-          </Modal>
-        </ModalOverlay>
-      )}
+      <MyTimeDialog
+        open={showTempoModal}
+        onClose={() => setShowTempoModal(false)}
+        onChanged={() => (selectedBoardId ? loadBoardData(selectedBoardId) : undefined)}
+      />
     </AppLayout>
   );
 };

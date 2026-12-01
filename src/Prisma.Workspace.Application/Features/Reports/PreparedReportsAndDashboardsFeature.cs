@@ -66,12 +66,14 @@ public class GetPreparedReportsQueryHandler
         var to = request.Filters.To ?? today;
         DomainException.Garantir(to >= from && to.DayNumber - from.DayNumber <= 730,
             "O período deve ter entre 1 e 730 dias.");
-        var items = (await _analytics.GetWorkItemsAsync(request.Filters.ProjectId, ct))
+        var projectIds = await ReportAuthorization.ResolveProjectsAsync(
+            request.ActorId, request.Filters.ProjectId, _analytics, _permissions, _access, ct);
+        var items = (await _analytics.GetWorkItemsAsync(request.Filters.ProjectId, projectIds, ct))
             .Where(item => Matches(item, request.Filters)).ToList();
-        var requests = (await _analytics.GetExternalRequestsAsync(request.Filters.ProjectId, ct))
+        var requests = (await _analytics.GetExternalRequestsAsync(request.Filters.ProjectId, projectIds, ct))
             .Where(requestItem => Matches(requestItem.WorkItem, request.Filters))
             .Where(x => InPeriod(x.CreatedAt, from, to)).ToList();
-        var sprints = (await _analytics.GetSprintsAsync(request.Filters.ProjectId, ct))
+        var sprints = (await _analytics.GetSprintsAsync(request.Filters.ProjectId, projectIds, ct))
             .Where(x => !request.Filters.TeamId.HasValue || x.TeamId == request.Filters.TeamId)
             .ToList();
         var userIds = items.Select(x => x.ResponsibleId).Where(x => !string.IsNullOrWhiteSpace(x))
@@ -245,7 +247,7 @@ public class GetProjectDashboardQueryHandler : IRequestHandler<GetProjectDashboa
         var filters = request.Filters with { ProjectId = request.ProjectId };
         var report = await _mediator.Send(new GetPreparedReportsQuery(filters, request.ActorId), ct);
         var dashboard = DashboardMapper.FromPrepared("project", report);
-        var tasks = (await _analytics.GetWorkItemsAsync(request.ProjectId, ct))
+        var tasks = (await _analytics.GetWorkItemsAsync(request.ProjectId, cancellationToken: ct))
             .Where(x => !x.IsArchived && GetPreparedReportsQueryHandler.Matches(x, filters)).ToList();
         var completed = tasks.Count(x => x.CompletedAt.HasValue);
         var progress = tasks.Count == 0 ? 0 : Math.Round(completed * 100m / tasks.Count, 2);
@@ -282,7 +284,7 @@ public class GetCollaboratorDashboardQueryHandler : IRequestHandler<GetCollabora
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var from = request.From ?? today.AddDays(-6);
         var to = request.To ?? today.AddDays(14);
-        var all = await _analytics.GetWorkItemsAsync(null, ct);
+        var all = await _analytics.GetWorkItemsAsync(null, cancellationToken: ct);
         var tasks = all.Where(x => !x.IsArchived && (x.ResponsibleId == request.ActorId
             || x.Assignees.Any(a => a.UserId == request.ActorId)
             || x.CreatedBy == request.ActorId || x.Followers.Any(f => f.UserId == request.ActorId))).ToList();

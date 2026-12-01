@@ -1,3 +1,4 @@
+using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
@@ -24,6 +25,7 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
     private readonly IBoardRealtimeNotifier? _realtime;
     private readonly IPlatformNotificationPublisher? _notifications;
     private readonly IProjectAccessService _projectAccess;
+    private readonly ISprintRepository? _sprints;
 
     public CreateWorkItemCommandHandler(
         IWorkItemRepository workItemRepository,
@@ -36,7 +38,8 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
         IPermissionService? permissions = null,
         IWorkflowRepository? workflow = null,
         IBoardRealtimeNotifier? realtime = null,
-        IPlatformNotificationPublisher? notifications = null)
+        IPlatformNotificationPublisher? notifications = null,
+        ISprintRepository? sprints = null)
     {
         _workItemRepository = workItemRepository;
         _boardRepository = boardRepository;
@@ -49,6 +52,7 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
         _realtime = realtime;
         _notifications = notifications;
         _projectAccess = projectAccess;
+        _sprints = sprints;
     }
 
     public async Task<Guid> Handle(CreateWorkItemCommand request, CancellationToken cancellationToken)
@@ -57,6 +61,11 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
         var boardId = await ResolverBoardIdAsync(request, cancellationToken);
         var homeBoard = await _boardRepository.GetByIdAsync(boardId, cancellationToken)
             ?? throw new ArgumentException($"O Quadro {boardId} não existe.");
+
+        // O perfil na organização não basta: quem cria precisa ter acesso ao projeto do quadro.
+        if (request.CreatedBy is not null)
+            await _projectAccess.EnsureAtLeastAsync(
+                homeBoard.ProjectId, request.CreatedBy, ProjectRole.Member, cancellationToken);
 
         if (_permissions is not null && request.CreatedBy is not null)
         {
@@ -111,7 +120,9 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
             .ToList();
         if (participantIds.Count > 0)
         {
-            if (_permissions is not null && !string.IsNullOrWhiteSpace(request.CreatedBy))
+            // Assumir a tarefa que está criando não exige Atribuir; indicar outra pessoa exige.
+            if (_permissions is not null && !string.IsNullOrWhiteSpace(request.CreatedBy)
+                && participantIds.Any(id => id != request.CreatedBy))
                 await _permissions.EnsureAsync(request.CreatedBy, PlatformPermission.Assign,
                     PermissionScope.Project, homeBoard.ProjectId, cancellationToken);
             var users = await _users.GetByIdsAsync(participantIds, includeInactive: false, cancellationToken);
@@ -124,6 +135,9 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
                     "Conceda acesso ao projeto antes de atribuir a tarefa.");
             }
         }
+
+        if (request.SprintId.HasValue)
+            await ValidarSprintAsync(request.SprintId.Value, homeBoard.ProjectId, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
         var workItem = new WorkItem
@@ -203,6 +217,21 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
         }
 
         return workItem.Id;
+    }
+
+    /// <summary>
+    /// A sprint escolhida precisa existir, ser do projeto do quadro e ainda aceitar tarefas.
+    /// O estado vem das datas (D84), como no planejamento.
+    /// </summary>
+    private async Task ValidarSprintAsync(Guid sprintId, Guid projectId, CancellationToken cancellationToken)
+    {
+        var sprint = _sprints is null ? null : await _sprints.GetByIdAsync(sprintId, cancellationToken);
+        if (sprint is null)
+            throw new NaoEncontradoException("Sprint");
+        DomainException.Garantir(sprint.ProjectId == projectId, "Sprint não pertence ao projeto.");
+        DomainException.Garantir(
+            !sprint.EstaEncerradaEm(DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime)),
+            "Sprint encerrada ou cancelada não aceita novas tarefas.");
     }
 
     /// <summary>

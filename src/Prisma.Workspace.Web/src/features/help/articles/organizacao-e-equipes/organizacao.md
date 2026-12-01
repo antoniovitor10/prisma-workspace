@@ -22,6 +22,13 @@ A organização é o ambiente isolado da sua equipe: projetos, quadros, equipes 
 4. Dê acesso ao projeto em **Configurações do projeto** > **Pessoas e equipes**.
 5. Planeje no **Backlog** e acompanhe no **Kanban**.
 
+## Início {#inicio}
+
+O Início abre logo depois do login e mostra, sem nenhum clique:
+
+- **Meu Tempo**: horas de hoje e da semana, a meta diária e o cronômetro em andamento. Clique num dia para ajustar as horas dele ou em **Ver semana** para navegar entre as semanas. Em qualquer tela, o menu da conta também abre **Meu Tempo**.
+- **Quadro favorito**: as colunas e os cards do quadro marcado com a estrela. Clique num card para ver o detalhe ou em **Abrir quadro** para ir ao quadro completo. Sem favorito, aparece o quadro que você mais abre. O favorito é um por pessoa e por organização e fica guardado neste navegador.
+
 ## Criar a primeira organização {#criar-organizacao}
 
 Quem ainda não pertence a nenhuma organização vê a tela **Crie sua organização**. Preencha **Nome da organização** (até 160 caracteres) e clique em **Criar ambiente**. Você passa a ser administrador dessa organização.

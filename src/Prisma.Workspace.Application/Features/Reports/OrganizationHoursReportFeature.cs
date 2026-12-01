@@ -1,4 +1,6 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Entities;
+using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
 using MediatR;
 
@@ -41,9 +43,13 @@ public class GetOrganizationHoursReportQueryHandler
 {
     private readonly IReportRepository _reports;
     private readonly IUserDirectory _users;
+    private readonly IPermissionService _permissions;
+    private readonly IProjectAccessService _access;
 
-    public GetOrganizationHoursReportQueryHandler(IReportRepository reports, IUserDirectory users)
-        => (_reports, _users) = (reports, users);
+    public GetOrganizationHoursReportQueryHandler(
+        IReportRepository reports, IUserDirectory users,
+        IPermissionService permissions, IProjectAccessService access)
+        => (_reports, _users, _permissions, _access) = (reports, users, permissions, access);
 
     public async Task<OrganizationHoursReportDto> Handle(
         GetOrganizationHoursReportQuery request, CancellationToken ct)
@@ -60,6 +66,8 @@ public class GetOrganizationHoursReportQueryHandler
         var entries = await _reports.GetOrganizationTimeEntriesAsync(
             fromUtc, toExclusive,
             string.IsNullOrWhiteSpace(request.UserId) ? null : request.UserId, request.TeamId, ct);
+
+        entries = await RestrictToActorAsync(entries, request.ActorId, ct);
 
         var businessHours = BusinessDays(from, to) * 8m;
 
@@ -110,6 +118,21 @@ public class GetOrganizationHoursReportQueryHandler
         var totalManual = lines.Where(x => x.IsManual).Sum(x => x.Hours);
         return new OrganizationHoursReportDto(
             from, to, businessHours, totalAuto, totalManual, totalAuto + totalManual, byResponsible);
+    }
+
+    /// <summary>
+    /// A autorização acontece antes da soma: só entram projetos que o ator acessa e, sem
+    /// Visualizar relatório naquele projeto, apenas as horas dele.
+    /// </summary>
+    private async Task<IReadOnlyList<TimeEntry>> RestrictToActorAsync(
+        IReadOnlyList<TimeEntry> entries, string actorId, CancellationToken ct)
+    {
+        var accessible = await _access.GetAccessibleProjectIdsAsync(
+            entries.Select(entry => entry.WorkItem.Board.ProjectId), actorId, ct);
+        var readable = await _permissions.GetAllowedProjectIdsAsync(
+            actorId, PlatformPermission.ViewReport, accessible, PermissionScope.Report, ct);
+        return entries.Where(entry => accessible.Contains(entry.WorkItem.Board.ProjectId)
+            && (entry.UserId == actorId || readable.Contains(entry.WorkItem.Board.ProjectId))).ToList();
     }
 
     private static int BusinessDays(DateOnly from, DateOnly to)

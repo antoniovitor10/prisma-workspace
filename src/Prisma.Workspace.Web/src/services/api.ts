@@ -902,8 +902,8 @@ export const api = {
     return this.request(`/api/WorkItems/${parentId}/subitems`);
   },
 
-  async getAssignableUsers(projectId?: string) {
-    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  async getAssignableUsers(projectId?: string, forCreation = false) {
+    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}${forCreation ? '&forCreation=true' : ''}` : '';
     return this.request(`/api/Users/assignable${query}`);
   },
 

@@ -1,3 +1,4 @@
+using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Features.WorkItems.Commands;
 using Prisma.Workspace.Application.Interfaces;
 using Prisma.Workspace.Domain.Entities;
@@ -77,6 +78,100 @@ public class WorkItemBoardTests
 
         var item = Assert.IsType<WorkItem>(repo.AddedItem);
         Assert.Equal(board.Id, item.BoardId);
+    }
+
+    // ── Sprint escolhida na criação ─────────────────────────────────────────
+
+    private static readonly DateOnly Hoje = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
+
+    private static Sprint CriarSprint(Guid projectId, int inicio = -1, int fim = 1)
+        => Sprint.Criar(projectId, null, "Sprint", Hoje.AddDays(inicio), Hoje.AddDays(fim), null);
+
+    private static async Task<WorkItem?> CriarComSprintAsync(Board board, Guid? sprintId, ISprintRepository? sprints)
+    {
+        var repo = new FakeWorkItemRepo();
+        var handler = new CreateWorkItemCommandHandler(
+            repo, new FakeBoardRepo(board), new FakeStageRepo(CriarStage(board, "Em andamento", StageCategory.InProgress)),
+            new FakeProjectRepo(), new FakeTeamRepo(), new FakeUserDirectory(), new ProjectAccessFake(), sprints: sprints);
+        try
+        {
+            await handler.Handle(new CreateWorkItemCommand(
+                board.Id, null, null, "Com sprint", null, null, Priority.Low, null, null, 0, "u1", SprintId: sprintId), default);
+        }
+        catch
+        {
+            Assert.Null(repo.AddedItem);
+            throw;
+        }
+        return repo.AddedItem;
+    }
+
+    [Theory]
+    [InlineData(-1, 1)] // ativa
+    [InlineData(5, 15)] // planejada
+    [InlineData(-5, 0)] // último dia
+    public async Task CreateWorkItem_SprintAbertaDoProjeto_EntraNaSprintEscolhida(int inicio, int fim)
+    {
+        var board = CriarBoard();
+        var sprint = CriarSprint(board.ProjectId, inicio, fim);
+
+        var item = await CriarComSprintAsync(board, sprint.Id, new FakeSprintRepo(sprint));
+
+        Assert.Equal(sprint.Id, Assert.IsType<WorkItem>(item).SprintId);
+    }
+
+    [Fact]
+    public async Task CreateWorkItem_SemSprint_FicaNoProductBacklogMesmoComSprintAtiva()
+    {
+        var board = CriarBoard();
+
+        var item = await CriarComSprintAsync(board, null, new FakeSprintRepo(CriarSprint(board.ProjectId)));
+
+        Assert.Null(Assert.IsType<WorkItem>(item).SprintId);
+    }
+
+    [Fact]
+    public async Task CreateWorkItem_SprintInexistente_Recusa()
+    {
+        var board = CriarBoard();
+
+        await Assert.ThrowsAsync<NaoEncontradoException>(
+            () => CriarComSprintAsync(board, Guid.NewGuid(), new FakeSprintRepo(CriarSprint(board.ProjectId))));
+    }
+
+    [Fact]
+    public async Task CreateWorkItem_SemRepositorioDeSprints_RecusaEmVezDeGravarSemValidar()
+    {
+        await Assert.ThrowsAsync<NaoEncontradoException>(
+            () => CriarComSprintAsync(CriarBoard(), Guid.NewGuid(), null));
+    }
+
+    [Fact]
+    public async Task CreateWorkItem_SprintDeOutroProjeto_Recusa()
+    {
+        var sprint = CriarSprint(Guid.NewGuid());
+
+        var error = await Assert.ThrowsAsync<DomainException>(
+            () => CriarComSprintAsync(CriarBoard(), sprint.Id, new FakeSprintRepo(sprint)));
+
+        Assert.Equal("Sprint não pertence ao projeto.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("vencida")]
+    [InlineData("encerrada")]
+    [InlineData("cancelada")]
+    public async Task CreateWorkItem_SprintEncerradaOuCancelada_Recusa(string estado)
+    {
+        var board = CriarBoard();
+        var sprint = estado == "vencida" ? CriarSprint(board.ProjectId, -10, -1) : CriarSprint(board.ProjectId);
+        if (estado == "encerrada") sprint.Encerrar(SprintStatus.Closed, Hoje);
+        if (estado == "cancelada") sprint.Encerrar(SprintStatus.Cancelled, Hoje);
+
+        var error = await Assert.ThrowsAsync<DomainException>(
+            () => CriarComSprintAsync(board, sprint.Id, new FakeSprintRepo(sprint)));
+
+        Assert.Equal("Sprint encerrada ou cancelada não aceita novas tarefas.", error.Message);
     }
 
     // ── MoveWorkItemCommandHandler ────────────────────────────────────────
@@ -226,6 +321,17 @@ public class WorkItemBoardTests
         public Task AddAsync(Project project, CancellationToken ct = default) => Task.CompletedTask;
         public void AddCustomField(ProjectCustomFieldDefinition field) { }
         public void AddEvent(ProjectEvent projectEvent) { }
+        public Task SaveAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeSprintRepo(Sprint sprint) : ISprintRepository
+    {
+        public Task<IReadOnlyList<Sprint>> GetByProjectAsync(Guid projectId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<Sprint>>([sprint]);
+        public Task<Sprint?> GetByIdAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(id == sprint.Id ? sprint : null);
+        public Task RemoveWithUnlinkAsync(Sprint value, CancellationToken ct = default) => Task.CompletedTask;
+        public Task AddAsync(Sprint value, CancellationToken ct = default) => Task.CompletedTask;
         public Task SaveAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 

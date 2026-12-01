@@ -732,7 +732,7 @@ public class AiFoundationTests
             f.Db.PermissionGrants.Add(new() { Id = Guid.NewGuid(), OrganizationId = f.Org, UserId = "tenant", Permission = PlatformPermission.View, Scope = scope, ScopeId = scope == PermissionScope.Project ? project.Id : item.Id, IsAllowed = false });
         await f.Db.SaveChangesAsync();
         var organization = new OrganizationContext(f.Org); var permissions = new PermissionService(f.Db, organization); var projects = new ProjectAccessService(f.Db, permissions);
-        var tools = new AiWorkspaceTools(new AiWorkspaceReadRepository(f.Db), projects, new WorkItemAccessService(f.Db, projects, permissions), permissions, new Prisma.Workspace.Infrastructure.Repositories.GlobalSearchRepository(f.Db, organization));
+        var tools = new AiWorkspaceTools(new AiWorkspaceReadRepository(f.Db), projects, new WorkItemAccessService(f.Db, projects, permissions), permissions, new Prisma.Workspace.Infrastructure.Repositories.GlobalSearchRepository(f.Db, organization, projects));
         var result = await tools.ExecuteAsync("get_work_item", JsonSerializer.SerializeToElement(new { id = item.Id }), "tenant", JsonSerializer.SerializeToElement(new { }), default);
         Assert.Equal("{\"unavailable\":true}", JsonSerializer.Serialize(result));
         Assert.Empty(await tools.ResolveSourcesAsync("[T:5001]", "tenant", default));

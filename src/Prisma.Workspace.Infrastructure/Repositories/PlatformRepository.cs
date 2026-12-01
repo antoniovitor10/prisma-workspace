@@ -113,8 +113,10 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
 {
     private readonly AppDbContext _db;
     private readonly IOrganizationContext _organization;
-    public GlobalSearchRepository(AppDbContext db, IOrganizationContext organization)
-        => (_db, _organization) = (db, organization);
+    private readonly IProjectAccessService _access;
+    public GlobalSearchRepository(
+        AppDbContext db, IOrganizationContext organization, IProjectAccessService access)
+        => (_db, _organization, _access) = (db, organization, access);
 
     public async Task<IReadOnlyList<GlobalSearchHit>> SearchAsync(
         string query, int limitPerGroup, string userId, CancellationToken cancellationToken = default)
@@ -126,16 +128,18 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
         if (member is null) return Array.Empty<GlobalSearchHit>();
 
         var externalOnly = member.Role is OrganizationRole.ExternalRequester;
-        var deniedProjects = await _db.PermissionGrants.AsNoTracking()
-            .Where(x => x.UserId == userId && x.Permission == PlatformPermission.View
-                && !x.IsAllowed && x.Scope == PermissionScope.Project && x.ScopeId.HasValue)
-            .Select(x => x.ScopeId!.Value).ToListAsync(cancellationToken);
+        // A busca usa o mesmo acesso das telas de projeto: perfil na organização não abre projeto alheio.
+        var projectIds = new List<Guid>();
+        if (!externalOnly)
+            projectIds.AddRange(await _access.GetAccessibleProjectIdsAsync(
+                await _db.Projects.AsNoTracking().Select(x => x.Id).ToListAsync(cancellationToken),
+                userId, cancellationToken));
 
         var hits = new List<GlobalSearchHit>();
         if (!externalOnly)
         {
             var projects = await _db.Projects.AsNoTracking()
-                .Where(x => !x.IsArchived && !deniedProjects.Contains(x.Id)
+                .Where(x => !x.IsArchived && projectIds.Contains(x.Id)
                     && (x.Name.Contains(query) || x.Key.Contains(query)))
                 .OrderBy(x => x.Name).Take(limitPerGroup)
                 .Select(x => new GlobalSearchHit("projects", x.Id.ToString(), x.Name,
@@ -144,7 +148,7 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
             hits.AddRange(projects);
 
             var tasks = await _db.WorkItems.AsNoTracking()
-                .Where(x => !x.IsArchived && !x.Board.Project.IsArchived && !deniedProjects.Contains(x.Board.ProjectId)
+                .Where(x => !x.IsArchived && !x.Board.Project.IsArchived && projectIds.Contains(x.Board.ProjectId)
                     && (x.Title.Contains(query) || x.Number.ToString().Contains(query)))
                 .OrderByDescending(x => x.UpdatedAt).Take(limitPerGroup)
                 .Select(x => new GlobalSearchHit("tasks", x.Id.ToString(), x.Title,
@@ -176,7 +180,7 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
             hits.AddRange(teams);
 
             var sprints = await _db.Sprints.AsNoTracking()
-                .Where(x => !deniedProjects.Contains(x.ProjectId)
+                .Where(x => projectIds.Contains(x.ProjectId)
                     && (x.Name.Contains(query) || (x.Goal != null && x.Goal.Contains(query))))
                 .OrderByDescending(x => x.StartDate).Take(limitPerGroup)
                 .Select(x => new GlobalSearchHit("sprints", x.Id.ToString(), x.Name,
@@ -186,7 +190,7 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
             hits.AddRange(sprints);
 
             var wiki = await _db.WikiPages.AsNoTracking()
-                .Where(x => !x.IsDeleted && !deniedProjects.Contains(x.ProjectId)
+                .Where(x => !x.IsDeleted && projectIds.Contains(x.ProjectId)
                     && (x.Title.Contains(query) || x.ContentHtml.Contains(query)))
                 .OrderByDescending(x => x.UpdatedAt).Take(limitPerGroup)
                 .Select(x => new GlobalSearchHit("wiki", x.Id.ToString(), x.Title,
@@ -202,8 +206,10 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
             : null;
         var requests = await _db.ExternalRequests.AsNoTracking()
             .Where(x => (x.Protocol.Contains(query) || x.WorkItem.Title.Contains(query))
-                && (!externalOnly || x.WorkItem.RequesterId == userId
-                    || (requesterEmail != null && x.RequesterEmail == requesterEmail)))
+                && (externalOnly
+                    ? x.WorkItem.RequesterId == userId
+                        || (requesterEmail != null && x.RequesterEmail == requesterEmail)
+                    : projectIds.Contains(x.WorkItem.Board.ProjectId)))
             .OrderByDescending(x => x.UpdatedAt).Take(limitPerGroup)
             .Select(x => new GlobalSearchHit("requests", x.Id.ToString(), x.WorkItem.Title,
                 x.Protocol + " · " + x.TriageStatus,

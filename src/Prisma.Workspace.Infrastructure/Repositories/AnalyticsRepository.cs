@@ -12,7 +12,7 @@ public class AnalyticsRepository : IAnalyticsRepository
     public AnalyticsRepository(AppDbContext context) => _context = context;
 
     public async Task<IReadOnlyList<WorkItem>> GetWorkItemsAsync(
-        Guid? projectId, CancellationToken cancellationToken = default)
+        Guid? projectId, IReadOnlyCollection<Guid>? projectIds = null, CancellationToken cancellationToken = default)
     {
         var query = _context.WorkItems.AsNoTracking().AsSplitQuery()
             .Include(x => x.Board).ThenInclude(x => x.Project)
@@ -30,11 +30,12 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.IncomingLinks).ThenInclude(x => x.SourceWorkItem)
             .Where(x => !x.Board.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.Board.ProjectId == projectId);
+        if (projectIds is not null) query = query.Where(x => projectIds.Contains(x.Board.ProjectId));
         return await query.OrderByDescending(x => x.CreatedAt).Take(RowLimit).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<ExternalRequest>> GetExternalRequestsAsync(
-        Guid? projectId, CancellationToken cancellationToken = default)
+        Guid? projectId, IReadOnlyCollection<Guid>? projectIds = null, CancellationToken cancellationToken = default)
     {
         var query = _context.ExternalRequests.AsNoTracking().AsSplitQuery()
             .Include(x => x.ExternalPortal).ThenInclude(x => x.Project)
@@ -48,8 +49,13 @@ public class AnalyticsRepository : IAnalyticsRepository
         if (projectId.HasValue)
             query = query.Where(x => x.WorkItem.Board.ProjectId == projectId
                 || x.ExternalPortal.ProjectId == projectId);
+        if (projectIds is not null) query = query.Where(x => projectIds.Contains(x.WorkItem.Board.ProjectId));
         return await query.OrderByDescending(x => x.CreatedAt).Take(RowLimit).ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<Guid>> GetProjectIdsAsync(CancellationToken cancellationToken = default)
+        => await _context.Projects.AsNoTracking().Where(x => !x.IsArchived)
+            .Select(x => x.Id).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Project>> GetProjectsAsync(CancellationToken cancellationToken = default)
         => await _context.Projects.AsNoTracking().AsSplitQuery()
@@ -66,7 +72,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .OrderBy(x => x.Name).Take(RowLimit).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Sprint>> GetSprintsAsync(
-        Guid? projectId, CancellationToken cancellationToken = default)
+        Guid? projectId, IReadOnlyCollection<Guid>? projectIds = null, CancellationToken cancellationToken = default)
     {
         var query = _context.Sprints.AsNoTracking().AsSplitQuery()
             .Include(x => x.Project)
@@ -75,11 +81,12 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.ItemSnapshots)
             .Where(x => !x.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
+        if (projectIds is not null) query = query.Where(x => projectIds.Contains(x.ProjectId));
         return await query.OrderByDescending(x => x.StartDate).Take(RowLimit).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<TimeEntry>> GetTimeEntriesAsync(
-        Guid? projectId, CancellationToken cancellationToken = default)
+        Guid? projectId, IReadOnlyCollection<Guid>? projectIds = null, CancellationToken cancellationToken = default)
     {
         var query = _context.TimeEntries.AsNoTracking().AsSplitQuery()
             .Include(x => x.WorkItem).ThenInclude(x => x.Board).ThenInclude(x => x.Project)
@@ -87,6 +94,7 @@ public class AnalyticsRepository : IAnalyticsRepository
             .Include(x => x.WorkItem).ThenInclude(x => x.Team)
             .Where(x => !x.WorkItem.Board.Project.IsArchived);
         if (projectId.HasValue) query = query.Where(x => x.WorkItem.Board.ProjectId == projectId);
+        if (projectIds is not null) query = query.Where(x => projectIds.Contains(x.WorkItem.Board.ProjectId));
         return await query.OrderByDescending(x => x.StartedAt).Take(RowLimit).ToListAsync(cancellationToken);
     }
 

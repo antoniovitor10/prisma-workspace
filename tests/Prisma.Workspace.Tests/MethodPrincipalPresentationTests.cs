@@ -74,7 +74,7 @@ public sealed class MethodPrincipalPresentationTests
         var users = new UserDirectory(scope.Db, tenant);
         var report = await new ReportExecutor(new AnalyticsRepository(scope.Db), users, new ProjectRepository(scope.Db)).RunAsync(
             f.Seed.ProjectId, ReportDataSource.TimeEntries, ReportVisualization.Table,
-            new(["userId", "user", "hours"], [], [], null, null, false, null, null), default);
+            new(["userId", "user", "hours"], [], [], null, null, false, null, null), null, default);
         Assert.Equal(2, report.Rows.Count);
         var method = Assert.Single(report.Rows, x => Equals(x["userId"], agent.ActorId));
         Assert.Equal(agent.DisplayName, method["user"]); Assert.Equal(1m, method["hours"]);

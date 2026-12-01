@@ -22,6 +22,9 @@ describe('Home', () => {
       importantNotifications: [],
     } as never);
     vi.spyOn(api, 'getProjects').mockResolvedValue([{ id: 'project-1', key: 'PRISMA', name: 'Prisma WorkSpace', boards: [{ id: 'board-1', name: 'Produto' }], teams: [], updatedAt: '2026-09-03' }]);
+    vi.spyOn(api, 'getMyWeeklyTime').mockResolvedValue({ weekStart: '2026-11-30', days: [{ date: '2026-11-30', totalSeconds: 5400, totalHours: 1.5 }] });
+    vi.spyOn(api, 'getMyActiveTimer').mockResolvedValue(null);
+    vi.spyOn(api, 'getBoards').mockResolvedValue([{ id: 'board-1', name: 'Produto', projectId: 'project-1' }]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const state: OrganizationStateValue = { organizations: [organization], current: organization, switchOrganization: vi.fn() };
 
@@ -33,6 +36,11 @@ describe('Home', () => {
     expect(screen.queryByText(/PRISMA/)).not.toBeInTheDocument();
     expect(await screen.findByText('8')).toBeInTheDocument();
     expect(await screen.findByText('2')).toBeInTheDocument();
+
+    // Meu Tempo e o quadro aparecem direto na entrada, sem clique.
+    expect(await screen.findByRole('region', { name: 'Meu Tempo' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Ajustar seg 30/11: 1h30' })).toBeVisible();
+    expect(await screen.findByRole('combobox', { name: 'Quadro favorito' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: /Ver meu trabalho/ }));
     expect(await screen.findByText('Fila pessoal')).toBeInTheDocument();

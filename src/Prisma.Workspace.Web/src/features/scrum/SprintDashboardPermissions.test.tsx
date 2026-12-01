@@ -48,3 +48,20 @@ it.each([1,2,3,4])('mantém pontos da sprint para valor interno %s',async method
  renderDashboard(methodology);
  expect(await screen.findByText('Pontos entregues',{exact:true})).toBeInTheDocument();
 });
+
+it('sprint vencida sem encerramento mantém Editar, Concluir e Cancelar', async () => {
+  vi.spyOn(api, 'getProjectAccess').mockResolvedValue({ canManageSprint: true });
+  const base = { id: 'sprint-1', teamId: 'team-1', teamName: 'Equipe', name: 'Sprint de outubro', startDate: '2026-10-01',
+    endDate: '2026-10-30', status: 3, itemCount: 1, completedItemCount: 0, storyPoints: 0, capacities: [] };
+  vi.mocked(api.getProjectSprints).mockResolvedValue([base]);
+  renderDashboard();
+  expect(await screen.findByRole('button', { name: 'Concluir sprint' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Cancelar sprint' })).toBeInTheDocument();
+  expect(screen.getByText(/^Vencida/)).toBeInTheDocument();
+  cleanup();
+  vi.mocked(api.getProjectSprints).mockResolvedValue([{ ...base, completedAt: '2026-10-30T12:00:00Z' }]);
+  renderDashboard();
+  expect(await screen.findByText(/^Concluída/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Concluir sprint' })).not.toBeInTheDocument();
+});
