@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarRange, Clock3, Square } from 'lucide-react';
+import { CalendarRange, ChevronDown, Clock3, Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { ActionButton } from '../../components/ActionButton';
@@ -9,32 +9,42 @@ import { DayAdjustDialog } from '../time/DayAdjustDialog';
 import { MyTimeDialog } from '../time/MyTimeDialog';
 import { DAILY_GOAL_SECONDS, formatClock, formatDayLabel, formatHm, todayInBrazil, weekTotalSeconds, type WeeklyTime } from '../time/myTime';
 import { useActiveTimer } from '../time/useActiveTimer';
-import { Panel, PanelAction, PanelHeader, PanelMessage, PanelTools } from './HomePanel.styles';
+import { Panel, PanelAction, PanelMessage } from './HomePanel.styles';
+import { setTimeDaysOpen, useHomePreferences } from './homePreferences';
 
-const Body = styled.div`
-  display:grid;grid-template-columns:repeat(2,minmax(110px,150px)) minmax(0,1fr);gap:16px;padding:16px;
-  @media(max-width:760px){grid-template-columns:1fr 1fr;gap:14px;}
+/* Uma linha no computador; no celular, título e botões, horas e, se houver, o cronômetro. */
+const Strip = styled.div`
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;min-height:56px;padding:6px 8px 6px 16px;
+  @media(max-width:760px){gap:8px 14px;padding:8px 8px 10px 14px;}
+`;
+const Title = styled.div`
+  display:flex;flex:0 0 auto;align-items:center;gap:9px;color:${({ theme }) => theme.color.textMutedAccessible};
+  h2{color:${({ theme }) => theme.color.text};font-size:14px;letter-spacing:-.01em;}
 `;
 const Figure = styled.div`
-  min-width:0;
-  span,small{display:block;color:${({ theme }) => theme.color.textMutedAccessible};font-size:${({ theme }) => theme.fontSize.xs};}
-  span{font-weight:700;}
-  strong{display:block;margin:3px 0;color:${({ theme }) => theme.color.text};font-size:${({ theme }) => theme.fontSize.xl};letter-spacing:-.03em;font-variant-numeric:tabular-nums;}
+  display:flex;flex:0 0 auto;align-items:center;gap:6px;color:${({ theme }) => theme.color.textMutedAccessible};font-size:${({ theme }) => theme.fontSize.xs};white-space:nowrap;font-variant-numeric:tabular-nums;
+  strong{color:${({ theme }) => theme.color.text};font-size:${({ theme }) => theme.fontSize.sm};}
+  @media(max-width:760px){order:1;}
 `;
 const Progress = styled.div`
-  height:6px;margin-top:7px;overflow:hidden;border-radius:${({ theme }) => theme.radius.pill};background:${({ theme }) => theme.color.neutral[200]};
+  width:96px;height:4px;overflow:hidden;border-radius:${({ theme }) => theme.radius.pill};background:${({ theme }) => theme.color.neutral[200]};
   >div{height:100%;border-radius:inherit;background:${({ theme }) => theme.color.brandControlBackground};}
+  @media(max-width:760px){width:56px;}
 `;
 const Timer = styled.div`
-  display:flex;min-width:0;min-height:56px;align-items:center;gap:12px;align-self:center;padding:8px 12px;border:1px solid ${({ theme }) => theme.color.border};
-  border-radius:${({ theme }) => theme.radius.md};background:${({ theme }) => theme.color.surfaceSubtle};color:${({ theme }) => theme.color.textMutedAccessible};font-size:13px;
-  >div{min-width:0;flex:1;}
-  strong{display:block;overflow:hidden;color:${({ theme }) => theme.color.text};text-overflow:ellipsis;white-space:nowrap;}
-  time{color:${({ theme }) => theme.color.brandAccessible};font-weight:700;font-variant-numeric:tabular-nums;}
-  @media(max-width:760px){grid-column:1/-1;}
+  display:flex;min-width:0;flex:1 1 180px;align-items:center;gap:10px;color:${({ theme }) => theme.color.textMutedAccessible};font-size:${({ theme }) => theme.fontSize.xs};
+  strong{min-width:0;overflow:hidden;color:${({ theme }) => theme.color.text};font-size:13px;text-overflow:ellipsis;white-space:nowrap;}
+  time{color:${({ theme }) => theme.color.brandAccessible};font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
+  @media(max-width:760px){order:2;flex-basis:100%;}
+`;
+const Tools = styled.div`display:flex;flex:0 0 auto;align-items:center;gap:2px;margin-left:auto;`;
+const Quiet = styled(PanelAction)`
+  border-color:transparent;background:transparent;font-weight:700;
+  &[aria-expanded='true'] svg{transform:rotate(180deg);}
+  @media(max-width:760px){min-height:44px;padding:0 8px;}
 `;
 const Days = styled.ul`
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0;padding:0 16px 16px;list-style:none;
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0;padding:4px 16px 14px;list-style:none;
   @media(max-width:760px){display:flex;overflow-x:auto;li{flex:0 0 84px;}}
 `;
 const Day = styled.button`
@@ -46,10 +56,11 @@ const Day = styled.button`
   &:hover{border-color:${({ theme }) => theme.color.brand};}
 `;
 
-/** Horas de hoje e da semana, meta e cronômetro, sem clique, com ajuste por dia. */
+/** Faixa discreta com as horas de hoje e da semana e o cronômetro; os dias abrem sob demanda para ajuste. */
 export function MyTimePanel() {
   const { current } = useOrganization();
   const { timer, elapsed, stopTimer } = useActiveTimer();
+  const { timeDaysOpen } = useHomePreferences();
   const [weekOpen, setWeekOpen] = useState(false);
   const [adjustDay, setAdjustDay] = useState<string | null>(null);
   const weekQuery = useQuery<WeeklyTime>({
@@ -82,26 +93,12 @@ export function MyTimePanel() {
 
   return (
     <Panel aria-labelledby="home-my-time">
-      <PanelHeader>
-        <Clock3 size={16} />
-        <div className="title"><h2 id="home-my-time">Meu Tempo</h2><p>Suas horas de hoje e da semana. Escolha um dia para ajustar.</p></div>
-        <PanelTools>
-          <PanelAction type="button" onClick={() => setWeekOpen(true)}><CalendarRange size={14} />Ver semana</PanelAction>
-        </PanelTools>
-      </PanelHeader>
-
-      {weekQuery.isError && !weekQuery.data ? (
-        <PanelMessage role="alert">
-          Não foi possível carregar suas horas.
-          <PanelAction as={ActionButton} type="button" loadingLabel="Carregando suas horas" onClick={() => refetch()}>Tentar novamente</PanelAction>
-        </PanelMessage>
-      ) : !weekQuery.data ? <PanelMessage role="status">Carregando suas horas...</PanelMessage> : (
-        <>
-          <Body>
+      <Strip>
+        <Title><Clock3 size={15} aria-hidden="true" /><h2 id="home-my-time">Meu Tempo</h2></Title>
+        {weekQuery.data && (
+          <>
             <Figure>
-              <span>Hoje</span>
-              <strong>{formatHm(todaySeconds)}</strong>
-              <small>de {goal} ({percent}%)</small>
+              Hoje <strong>{formatHm(todaySeconds)}</strong> de {goal} ({percent}%)
               <Progress
                 role="progressbar"
                 aria-label="Horas de hoje em relação à meta"
@@ -111,26 +108,42 @@ export function MyTimePanel() {
                 aria-valuetext={`${formatHm(todaySeconds)} de ${goal}`}
               ><div style={{ width: `${Math.min(100, percent)}%` }} /></Progress>
             </Figure>
-            <Figure>
-              <span>Semana</span>
-              <strong>{formatHm(weekSeconds)}</strong>
-              <small>Meta diária: {goal}</small>
-            </Figure>
+            <Figure>Semana <strong>{formatHm(weekSeconds)}</strong></Figure>
             <Timer role="group" aria-label="Cronômetro">
               {timer ? (
                 <>
-                  <div><strong>{timer.workItemTitle ?? 'Tarefa'}</strong><time>{formatClock(elapsed)}</time></div>
+                  <strong title={timer.workItemTitle}>{timer.workItemTitle ?? 'Tarefa'}</strong>
+                  <time>{formatClock(elapsed)}</time>
                   <PanelAction
                     as={ActionButton}
                     type="button"
+                    aria-label="Parar cronômetro"
                     loading={stopTimer.isPending}
                     loadingLabel="Parando cronômetro"
                     onClick={() => stopTimer.mutate(timer.workItemId)}
-                  ><Square size={12} />Parar cronômetro</PanelAction>
+                  ><Square size={12} />Parar</PanelAction>
                 </>
-              ) : <div>Nenhum cronômetro em andamento.</div>}
+              ) : 'Nenhum cronômetro em andamento.'}
             </Timer>
-          </Body>
+          </>
+        )}
+        <Tools>
+          {weekQuery.data && (
+            <Quiet type="button" aria-label="Dias da semana" aria-expanded={timeDaysOpen} aria-controls="home-my-time-days" onClick={() => setTimeDaysOpen(!timeDaysOpen)}>
+              Dias<ChevronDown size={14} aria-hidden="true" />
+            </Quiet>
+          )}
+          <Quiet type="button" onClick={() => setWeekOpen(true)}><CalendarRange size={14} aria-hidden="true" />Ver semana</Quiet>
+        </Tools>
+      </Strip>
+
+      {weekQuery.isError && !weekQuery.data ? (
+        <PanelMessage role="alert">
+          Não foi possível carregar suas horas.
+          <PanelAction as={ActionButton} type="button" loadingLabel="Carregando suas horas" onClick={() => refetch()}>Tentar novamente</PanelAction>
+        </PanelMessage>
+      ) : !weekQuery.data ? <PanelMessage role="status">Carregando suas horas...</PanelMessage> : (
+        <div id="home-my-time-days" hidden={!timeDaysOpen}>
           <Days aria-label="Horas por dia da semana">
             {weekQuery.data.days.map(day => {
               const seconds = day.date === today ? todaySeconds : day.totalSeconds;
@@ -146,7 +159,7 @@ export function MyTimePanel() {
               );
             })}
           </Days>
-        </>
+        </div>
       )}
 
       <MyTimeDialog open={weekOpen} onClose={() => setWeekOpen(false)} onChanged={() => refetch()} />
