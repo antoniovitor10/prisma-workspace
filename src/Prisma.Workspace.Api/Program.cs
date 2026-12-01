@@ -240,6 +240,10 @@ try
     builder.Services.AddScoped<Prisma.Workspace.Application.Interfaces.IBoardRealtimeNotifier,
         Prisma.Workspace.Api.Realtime.SignalRBoardRealtimeNotifier>();
     builder.Services.AddScoped<Prisma.Workspace.Api.Services.JwtTokenService>();
+    builder.Services.AddScoped<Prisma.Workspace.Application.Interfaces.IEmailConfirmationService,
+        Prisma.Workspace.Api.Services.EmailConfirmationService>();
+    builder.Services.AddSingleton<Prisma.Workspace.Api.Services.EmailConfirmationResendQueue>();
+    builder.Services.AddHostedService<Prisma.Workspace.Api.Services.EmailConfirmationResendWorker>();
 
     builder.Services.AddCors(options =>
     {

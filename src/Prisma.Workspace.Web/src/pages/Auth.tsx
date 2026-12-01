@@ -18,7 +18,7 @@ import {
   Flag,
   UserPlus,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { ApiRequestError, api } from '../services/api';
 import { BrandMark } from '../components/BrandMark';
 import { useThemeMode } from '../styles/ThemeMode';
 import { ActionButton } from '../components/ActionButton';
@@ -355,20 +355,8 @@ const EyeButton = styled.button`
 const Row = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
   font-size: 13px;
-`;
-
-const Check = styled.label`
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: ${({ theme }) => theme.color.textMuted};
-  font-weight: 500;
-  cursor: pointer;
-
-  input { accent-color: ${({ theme }) => theme.color.brand}; }
 `;
 
 const LinkButton = styled.button`
@@ -436,7 +424,21 @@ const SecondaryButton = styled.button`
   font-size: 14px;
   font-weight: 700;
 
-  &:hover { background: color-mix(in srgb, ${({ theme }) => theme.color.brand} 6%, white); }
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, ${({ theme }) => theme.color.brand} 6%, ${({ theme }) => theme.color.surface});
+  }
+  &:disabled { opacity: 0.6; cursor: not-allowed; }
+`;
+
+const ResendBox = styled.div`
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+`;
+
+const ResendHint = styled.p`
+  color: ${({ theme }) => theme.color.textMutedAccessible};
+  font-size: 13px;
 `;
 
 const FooterNote = styled.p`
@@ -523,6 +525,12 @@ const features = [
   { icon: Flag, title: 'Entregue', text: 'Mais eficiência, menos retrabalho e melhores resultados.' },
 ] as const;
 
+/** Espera entre um reenvio da confirmação e o próximo. */
+const RESEND_WAIT_SECONDS = 30;
+const RESEND_LABEL = 'Reenviar e-mail de confirmação';
+// A API responde igual para conta inexistente, confirmada ou pendente: o texto não pode afirmar que a conta existe.
+const RESEND_ACCEPTED = 'Se houver uma conta aguardando confirmação com este e-mail, o novo link chegará em instantes. Confira também a caixa de spam.';
+
 export const Auth: React.FC = () => {
   const { mode, toggleMode } = useThemeMode();
   const initialParams = new URLSearchParams(window.location.search);
@@ -544,15 +552,22 @@ export const Auth: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [recovery, setRecovery] = useState({
     userId: initialParams.get('userId') ?? '',
     token: initialParams.get('token') ?? '',
   });
   const incompleteLink = flow === 'reset' && (!recovery.userId || !recovery.token);
+  const incompleteConfirmation = initialMode === 'confirm-email' && (!recovery.userId || !recovery.token);
+  const [confirmFailed, setConfirmFailed] = useState(incompleteConfirmation);
+  const confirming = flow === 'confirm' && !confirmFailed;
+  const [pendingConfirmation, setPendingConfirmation] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendWait, setResendWait] = useState(0);
+  const [resendDeadline, setResendDeadline] = useState(0);
   const afterReset = useRef(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    incompleteConfirmation ? 'Este link de confirmação está incompleto.' : null);
   const [notice, setNotice] = useState<string | null>(null);
   const [ssoNotice, setSsoNotice] = useState<string | null>(null);
   const [setupAvailable, setSetupAvailable] = useState(false);
@@ -578,6 +593,7 @@ export const Auth: React.FC = () => {
     setFlow(next);
     setError(null);
     setNotice(null);
+    setPendingConfirmation(false);
     setPassword('');
     setConfirmPassword('');
     if (next === 'login') window.dispatchEvent(new Event('auth-change'));
@@ -618,16 +634,54 @@ export const Auth: React.FC = () => {
       setNotice('E-mail confirmado. Você já pode entrar.');
       setFlow('login');
       window.history.replaceState({}, '', window.location.pathname);
-    }).catch((err) => setError(err instanceof Error ? err.message : 'Código de confirmação inválido.'))
-      .finally(() => setLoading(false));
+    }).catch((err) => {
+      setConfirmFailed(true);
+      setError(err instanceof ApiRequestError ? err.message
+        : 'Não foi possível confirmar agora. Verifique sua conexão e abra o link novamente.');
+    }).finally(() => setLoading(false));
   }, [flow, recovery]);
+
+  // Conta até um horário fixo: com a aba em segundo plano o navegador atrasa os timers, e a espera não pode esticar.
+  useEffect(() => {
+    if (!resendDeadline) return;
+    const timer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((resendDeadline - Date.now()) / 1000));
+      setResendWait(left);
+      if (left === 0) setResendDeadline(0);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendDeadline]);
+
+  const resendConfirmation = async () => {
+    if (resending || resendWait > 0) return;
+    setNotice(null);
+    if (!email.trim()) {
+      setError('Informe seu e-mail para receber um novo link de confirmação.');
+      return;
+    }
+    setError(null);
+    setResending(true);
+    try {
+      await api.resendConfirmation(email.trim());
+      setNotice(RESEND_ACCEPTED);
+      setResendWait(RESEND_WAIT_SECONDS);
+      setResendDeadline(Date.now() + RESEND_WAIT_SECONDS * 1000);
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message
+        : 'Não foi possível enviar agora. Verifique sua conexão e tente novamente.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (flow === 'confirm') { await resendConfirmation(); return; }
     setLoading(true);
     setError(null);
     setNotice(null);
     setSsoNotice(null);
+    setPendingConfirmation(false);
 
     try {
       if (isRegister && flow === 'login') {
@@ -650,7 +704,7 @@ export const Auth: React.FC = () => {
         }
       } else if (flow === 'reset') {
         if (password !== confirmPassword) throw new Error('As senhas não coincidem.');
-        await api.resetPassword(recovery.userId, recovery.token, password);
+        const result = await api.resetPassword(recovery.userId, recovery.token, password);
         window.history.replaceState({}, '', '/login');
         // A próxima tela é o login: a sessão que estava aberta neste navegador termina aqui.
         if (api.getToken()) await api.logout().catch(() => undefined);
@@ -660,7 +714,14 @@ export const Auth: React.FC = () => {
         setPassword('');
         setConfirmPassword('');
         setRecovery({ userId: '', token: '' });
-        setNotice('Senha redefinida. Entre com a nova senha.');
+        if (result?.requiresEmailConfirmation) {
+          setPendingConfirmation(true);
+          setNotice(result.confirmationEmailSent
+            ? 'Senha redefinida. Falta confirmar seu e-mail: abra o novo link que enviamos antes de entrar.'
+            : 'Senha redefinida. Falta confirmar seu e-mail, mas não conseguimos enviar o novo link agora. Peça o reenvio.');
+        } else {
+          setNotice('Senha redefinida. Entre com a nova senha.');
+        }
       } else if (isRegister) {
         const result = await api.register(email, password, fullName);
         if (result?.developmentToken && result?.userId) {
@@ -669,13 +730,17 @@ export const Auth: React.FC = () => {
         } else {
           setIsRegister(false);
           setPassword('');
-          setNotice('Cadastro criado. Confirme o e-mail enviado antes de entrar.');
+          setPendingConfirmation(true);
+          if (result?.confirmationEmailSent === false)
+            setError('Cadastro criado, mas não conseguimos enviar o e-mail de confirmação. Peça o reenvio em instantes.');
+          else
+            setNotice('Cadastro criado. Confirme o e-mail enviado antes de entrar.');
         }
       } else {
-        localStorage.setItem('prisma_keep_signed_in', keepSignedIn ? '1' : '0');
         await api.login(email, password);
       }
     } catch (err: unknown) {
+      setPendingConfirmation(err instanceof ApiRequestError && err.type === 'email_not_confirmed');
       setError(err instanceof Error ? err.message : 'Ocorreu um erro no processamento.');
     } finally {
       setLoading(false);
@@ -686,6 +751,8 @@ export const Auth: React.FC = () => {
     ? 'Recuperar senha'
     : flow === 'reset'
       ? 'Nova senha'
+      : flow === 'confirm'
+        ? 'Confirmar e-mail'
       : isRegister
         ? 'Criar sua conta'
         : 'Acesse sua conta';
@@ -694,6 +761,10 @@ export const Auth: React.FC = () => {
     ? 'Informe o e-mail para receber as instruções.'
     : flow === 'reset'
       ? 'Defina uma nova senha para continuar.'
+      : flow === 'confirm'
+        ? confirmFailed
+          ? 'Informe o e-mail da conta para receber um novo link. Se você já confirmou, volte e entre normalmente.'
+          : 'Aguarde enquanto confirmamos seu e-mail.'
       : isRegister
         ? 'Cadastre-se para começar no Prisma WorkSpace.'
         : 'Entre para continuar no Prisma WorkSpace.';
@@ -786,7 +857,18 @@ export const Auth: React.FC = () => {
             {notice && <Alert $tone="info" role="status"><Info size={16} /><span>{notice}</span></Alert>}
             {ssoNotice && <Alert $tone="info"><Shield size={16} /><span>{ssoNotice}</span></Alert>}
 
-            {!incompleteLink && <Form onSubmit={handleSubmit}>
+            {confirming && <Alert $tone="info" role="status"><Info size={16} /><span>Confirmando seu e-mail...</span></Alert>}
+            {pendingConfirmation && flow === 'login' && !isRegister && (
+              <ResendBox>
+                <SecondaryButton as={ActionButton} type="button" loading={resending} loadingLabel="Enviando e-mail de confirmação"
+                  disabled={loading || resendWait > 0} onClick={resendConfirmation}>
+                  <Mail size={16} />{RESEND_LABEL}
+                </SecondaryButton>
+                {resendWait > 0 && <ResendHint>Você pode reenviar de novo em {resendWait} s.</ResendHint>}
+              </ResendBox>
+            )}
+
+            {!incompleteLink && !confirming && <Form onSubmit={handleSubmit}>
               {isRegister && flow === 'login' && (
                 <Field>Nome completo<InputWrap><Input id="fullName" aria-label="Nome completo" value={fullName} onChange={e => setFullName(e.target.value)}
                   autoComplete="name" maxLength={200} required placeholder="Seu nome e sobrenome" onBlur={() => setNameTouched(true)}
@@ -794,7 +876,7 @@ export const Auth: React.FC = () => {
                   {nameTouched && invalidFullName && <small id="registration-name-error" role="alert">Informe seu nome e sobrenome.</small>}</Field>
               )}
               {flow !== 'reset' && <Field>
-                {flow === 'forgot' ? 'E-mail para recuperação' : 'E-mail corporativo'}
+                {flow === 'forgot' ? 'E-mail para recuperação' : flow === 'confirm' ? 'E-mail da conta' : 'E-mail corporativo'}
                 <InputWrap>
                   <Mail size={16} />
                   <Input
@@ -851,15 +933,7 @@ export const Auth: React.FC = () => {
 
               {flow === 'login' && !isRegister && (
                 <Row>
-                  <Check>
-                    <input
-                      type="checkbox"
-                      checked={keepSignedIn}
-                      onChange={(e) => setKeepSignedIn(e.target.checked)}
-                    />
-                    Manter conectado
-                  </Check>
-                  <LinkButton type="button" onClick={() => { setFlow('forgot'); setError(null); setNotice(null); }}>
+                  <LinkButton type="button" onClick={() => { setFlow('forgot'); setError(null); setNotice(null); setPendingConfirmation(false); }}>
                     Esqueceu sua senha?
                   </LinkButton>
                 </Row>
@@ -868,16 +942,17 @@ export const Auth: React.FC = () => {
               <PrimaryButton
                 as={ActionButton}
                 type="submit"
-                loading={loading}
-                loadingLabel={flow === 'forgot' ? 'Enviando instruções' : flow === 'reset' ? 'Redefinindo senha' : isRegister ? 'Criando conta' : 'Entrando'}
-                disabled={hasInvite && flow === 'login' && !invite}
+                loading={flow === 'confirm' ? resending : loading}
+                loadingLabel={flow === 'confirm' ? 'Enviando e-mail de confirmação' : flow === 'forgot' ? 'Enviando instruções' : flow === 'reset' ? 'Redefinindo senha' : isRegister ? 'Criando conta' : 'Entrando'}
+                disabled={(hasInvite && flow === 'login' && !invite) || (flow === 'confirm' && resendWait > 0)}
               >
-                {flow === 'forgot' ? 'Enviar instruções' : flow === 'reset' ? 'Redefinir senha' : isRegister ? (
+                {flow === 'confirm' ? RESEND_LABEL : flow === 'forgot' ? 'Enviar instruções' : flow === 'reset' ? 'Redefinir senha' : isRegister ? (
                   <><UserPlus size={18} /><span>{hasInvite ? 'Criar conta e entrar' : 'Criar conta'}</span></>
                 ) : (
                   <><LogIn size={18} /><span>{hasInvite ? 'Entrar e aceitar convite' : 'Entrar →'}</span></>
                 )}
               </PrimaryButton>
+              {flow === 'confirm' && resendWait > 0 && <ResendHint>Você pode reenviar de novo em {resendWait} s.</ResendHint>}
             </Form>}
 
             {flow === 'login' && !isRegister && (

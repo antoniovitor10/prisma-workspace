@@ -9,16 +9,18 @@ import type { BacklogItem } from '../../types/scrum';
 import { dueLabel } from '../../utils/dueLabel';
 import { userDisplayLabel, type DisplayUser } from '../../utils/userDisplayName';
 import { FavoriteBoardButton } from '../board/FavoriteBoardButton';
-import { resolveHomeBoard, setFavoriteBoard, useBoardPreferences } from '../board/boardPreferences';
+import { homeBoardTabs, resolveHomeBoard, setFavoriteBoard, showHomeBoard, useBoardPreferences } from '../board/boardPreferences';
 import { compareKanbanWorkItems } from '../board/kanbanOrdering';
 import { useBoardRealtime } from '../board/useBoardRealtime';
 import { todayInBrazil } from '../time/myTime';
+import { HomeBoardSwitcher } from './HomeBoardSwitcher';
 import { Empty, Panel, PanelAction, PanelHeader, PanelMessage, PanelTools } from './HomePanel.styles';
 
 // O detalhe da tarefa é pesado (editor de texto): só carrega quando a pessoa abre um card.
 const TaskDetailDrawer = lazy(() => import('../../components/TaskDetailDrawer').then(module => ({ default: module.TaskDetailDrawer })));
 
 const CARDS_PER_COLUMN = 5;
+const TABPANEL_ID = 'home-board-tabpanel';
 
 interface BoardSummary { id: string; name: string; projectId?: string | null }
 interface BoardStage { id: string; name: string; position: number }
@@ -77,14 +79,17 @@ const Picker = styled.div`
 
 interface Props { projects: Array<{ id: string; name: string }> }
 
-/** Visão simplificada do quadro favorito (ou do mais usado) no Início. */
+/** Visão simplificada de um quadro no Início: o favorito (ou o mais usado) e a troca para os outros. */
 export function FavoriteBoardPanel({ projects }: Props) {
   const preferences = useBoardPreferences();
   const boardsQuery = useQuery<BoardSummary[]>({ queryKey: ['boards'], queryFn: () => api.getBoards() });
   const boards = boardsQuery.data ?? [];
-  const { board, isFavorite, favoriteUnavailable } = resolveHomeBoard(boards, preferences);
+  const { board, isFavorite, isMostUsed, favoriteUnavailable } = resolveHomeBoard(boards, preferences);
   const projectName = (projectId?: string | null) => projects.find(project => project.id === projectId)?.name;
   const boardLabel = (item: BoardSummary) => [projectName(item.projectId), item.name].filter(Boolean).join(' / ');
+  const named = (items: BoardSummary[]) => items.map(item => ({ ...item, projectName: projectName(item.projectId) }));
+  const tabs = board ? homeBoardTabs(boards, preferences, board.id) : [];
+  const switchable = tabs.length > 1;
 
   return (
     <Panel aria-labelledby="home-board">
@@ -93,7 +98,7 @@ export function FavoriteBoardPanel({ projects }: Props) {
         <div className="title">
           <h2 id="home-board">{board ? board.name : 'Seu quadro'}</h2>
           <p>{board
-            ? [projectName(board.projectId), isFavorite ? 'Quadro favorito' : 'Quadro que você mais usa'].filter(Boolean).join(' · ')
+            ? [projectName(board.projectId), isFavorite ? 'Quadro favorito' : isMostUsed && 'Quadro que você mais usa'].filter(Boolean).join(' · ')
             : 'O quadro favorito aparece aqui.'}</p>
         </div>
         {board && (
@@ -104,6 +109,18 @@ export function FavoriteBoardPanel({ projects }: Props) {
         )}
       </Header>
 
+      {board && switchable && (
+        <HomeBoardSwitcher
+          panelId={TABPANEL_ID}
+          boards={named(boards)}
+          tabs={named(tabs)}
+          shownId={board.id}
+          favoriteId={preferences.favoriteBoardId}
+          onShow={id => showHomeBoard(id)}
+          onPick={id => showHomeBoard(id, { picked: !tabs.some(tab => tab.id === id) })}
+        />
+      )}
+
       {boardsQuery.isSuccess && favoriteUnavailable && (
         <PanelMessage role="status">
           Seu quadro favorito não está disponível: ele foi arquivado, excluído ou você perdeu o acesso.
@@ -111,7 +128,11 @@ export function FavoriteBoardPanel({ projects }: Props) {
         </PanelMessage>
       )}
 
-      {board ? <BoardPreview key={board.id} board={board} /> : boardsQuery.isError ? (
+      {board ? (
+        <div {...(switchable && { role: 'tabpanel', id: TABPANEL_ID, 'aria-labelledby': `${TABPANEL_ID}-${board.id}` })}>
+          <BoardPreview key={board.id} board={board} />
+        </div>
+      ) : boardsQuery.isError ? (
         <PanelMessage role="alert">
           Não foi possível carregar seus quadros.
           <PanelAction as={ActionButton} type="button" loadingLabel="Carregando quadros" onClick={() => boardsQuery.refetch()}>Tentar novamente</PanelAction>
