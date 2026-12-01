@@ -54,6 +54,9 @@ test('gaveta da tarefa integra seis abas, busca de dependência e regras Kanban'
   await page.keyboard.press('Escape');
   await expect(richEditor.getByRole('button', { name: 'Expandir editor' })).toBeVisible();
 
+  // Campos pouco usados ficam em "Mais campos"; abre sozinho quando já há valor.
+  const moreEffort = dialog.getByRole('button', { name: /^Mais campos · horas restantes/ });
+  if (await moreEffort.count()) await moreEffort.click();
   await expect(dialog.getByRole('spinbutton', { name: 'Story points', exact: true })).toBeVisible();
   const dependencySearch = dialog.getByRole('combobox', { name: 'Buscar tarefa relacionada' });
   await expect(dependencySearch).toBeVisible();
@@ -97,7 +100,6 @@ test('modal amplo, título editável por duplo clique e vários responsáveis pe
   await titleInput.press('Enter');
   await expect(dialog.getByRole('textbox', { name: 'Editar título' })).toHaveCount(0);
   await expect(dialog.getByTitle('Clique duas vezes para editar o título')).toHaveText(editedTitle);
-  await expect(dialog.getByRole('textbox', { name: 'Título' })).toHaveValue(editedTitle);
   // Escape cancela a edição sem fechar o modal
   await dialog.getByTitle('Clique duas vezes para editar o título').dblclick();
   await dialog.getByRole('textbox', { name: 'Editar título' }).fill('descartar');

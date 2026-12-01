@@ -3,7 +3,10 @@ import { test, expect } from './fixtures/test';
 test('erro ao editar permanece visivel no topo e status usa o nome da coluna', async ({ page, authenticatedGoto, resolveSeedProject }) => {
   const project = await resolveSeedProject();
   await authenticatedGoto(`/projects/${project.id}/backlog`);
+  // A edição parte do detalhe já carregado; antes disso não há valor anterior para restaurar.
+  const loaded = page.waitForResponse(r => r.request().method() === 'GET' && /^\/api\/workitems\/[0-9a-f-]{36}$/i.test(new URL(r.url()).pathname));
   await page.getByRole('button', { name: /^Abrir detalhes de / }).first().click();
+  await (await loaded).finished();
   const dialog = page.locator('[role="dialog"][aria-describedby^="task-description-"]');
   const status = dialog.getByRole('combobox', { name: 'Status', exact: true });
   await expect(status.locator('option:checked')).not.toHaveText('Sem coluna');
@@ -13,13 +16,15 @@ test('erro ao editar permanece visivel no topo e status usa o nome da coluna', a
       await route.fulfill({ status: 403, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Acesso negado', detail: 'Você não tem permissão para editar esta tarefa.', status: 403 }) });
     } else await route.continue();
   });
-  const title = dialog.getByRole('textbox', { name: 'Título', exact: true });
-  const original = await title.inputValue();
+  const heading = dialog.getByTitle('Clique duas vezes para editar o título');
+  const original = (await heading.innerText()).trim();
+  await dialog.getByRole('button', { name: 'Editar título', exact: true }).click();
+  const title = dialog.getByRole('textbox', { name: 'Editar título', exact: true });
   await title.fill(`${original} tentativa recusada`);
   await title.press('Tab');
   const alert = dialog.getByRole('alert');
   await expect(alert).toContainText('permissão');
-  await expect(title).toHaveValue(original);
+  await expect(heading).toHaveText(original);
   const bounds = await alert.boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
