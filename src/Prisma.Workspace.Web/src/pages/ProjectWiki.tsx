@@ -202,8 +202,12 @@ export function ProjectWiki() {
 
   const pageQuery = useQuery<WikiPage>({
     queryKey: ['wiki-page', project.id, selectedId],
-    queryFn: () => api.getWikiPage(project.id, selectedId!),
+    // Entra na fila das gravações e nunca vem do cache: o editor não recarrega o texto sozinho,
+    // então abrir com conteúdo antigo faria o próximo autosave apagar o novo.
+    queryFn: () => enqueueWikiWrite(selectedId!, () => api.getWikiPage(project.id, selectedId!)),
     enabled: !!selectedId,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const createPage = useMutation({
@@ -273,6 +277,7 @@ function WikiEditor({ projectId, page }: { projectId: string; page: WikiPage }) 
   const saveTimer = useRef<number | undefined>(undefined);
   const latestHtml = useRef<string>(page.contentHtml);
   const dirty = useRef(false);
+  const saving = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -292,12 +297,21 @@ function WikiEditor({ projectId, page }: { projectId: string; page: WikiPage }) 
   const flush = useCallback(async () => {
     if (readOnly || !dirty.current) return;
     dirty.current = false;
+    saving.current = true;
     try {
       setStatus('saving');
       await enqueueWikiWrite(page.id, () => api.saveWikiContent(projectId, page.id, latestHtml.current));
       setStatus('saved');
-    } catch { dirty.current = true; setStatus('error'); }
+    } catch { dirty.current = true; setStatus('error'); } finally { saving.current = false; }
   }, [projectId, page.id, readOnly]);
+
+  // Conteúdo novo do servidor (versão restaurada, reconexão) substitui o do editor, salvo se há
+  // edição local ainda não gravada.
+  useEffect(() => {
+    if (!editor || dirty.current || saving.current || page.contentHtml === latestHtml.current) return;
+    latestHtml.current = page.contentHtml;
+    editor.commands.setContent(page.contentHtml || '', { emitUpdate: false });
+  }, [editor, page.contentHtml]);
 
   // Trava: adquire ao abrir e mantém com heartbeat; libera ao sair.
   useEffect(() => {
@@ -370,7 +384,8 @@ function WikiEditor({ projectId, page }: { projectId: string; page: WikiPage }) 
       <WikiTaskLinks projectId={projectId} pageId={page.id} canEdit={!readOnly} />
       <WikiAttachments projectId={projectId} pageId={page.id} canEdit={!readOnly} />
       {historyOpen && <HistoryDrawer projectId={projectId} pageId={page.id} canEdit={page.canEdit} onClose={() => setHistoryOpen(false)}
-        onReverted={async () => { await queryClient.invalidateQueries({ queryKey: ['wiki-page', projectId, page.id] }); setHistoryOpen(false); }} />}
+        beforeRevert={() => window.clearTimeout(saveTimer.current)}
+        onReverted={async () => { dirty.current = false; await queryClient.invalidateQueries({ queryKey: ['wiki-page', projectId, page.id] }); setHistoryOpen(false); }} />}
     </>
   );
 }
@@ -477,11 +492,11 @@ export function WikiTaskLinks({ projectId, pageId, canEdit }: { projectId: strin
 interface WikiRevision { id: string; authorName: string; createdAt: string; updatedAt: string; isCurrent: boolean; }
 interface WikiRevisionContent { id: string; title: string; contentHtml: string; authorName: string; updatedAt: string; }
 
-function HistoryDrawer({ projectId, pageId, canEdit, onClose, onReverted }: { projectId: string; pageId: string; canEdit: boolean; onClose: () => void; onReverted: () => void }) {
+function HistoryDrawer({ projectId, pageId, canEdit, onClose, beforeRevert, onReverted }: { projectId: string; pageId: string; canEdit: boolean; onClose: () => void; beforeRevert: () => void; onReverted: () => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   const history = useQuery<WikiRevision[]>({ queryKey: ['wiki-history', projectId, pageId], queryFn: () => api.getWikiHistory(projectId, pageId) });
   const preview = useQuery<WikiRevisionContent>({ queryKey: ['wiki-revision', projectId, pageId, selected], queryFn: () => api.getWikiRevision(projectId, pageId, selected!), enabled: !!selected });
-  const revert = useMutation({ mutationFn: (id: string) => api.revertWikiPage(projectId, pageId, id), onSuccess: onReverted });
+  const revert = useMutation({ mutationFn: (id: string) => { beforeRevert(); return enqueueWikiWrite(pageId, () => api.revertWikiPage(projectId, pageId, id)); }, onSuccess: onReverted });
   const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR');
   return (
     <Drawer>

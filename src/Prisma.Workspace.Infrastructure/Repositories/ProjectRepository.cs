@@ -21,6 +21,7 @@ public class ProjectRepository : IProjectRepository
             .Include(x => x.CustomFields)
             .Where(x => (includeArchived || !x.IsArchived) && (x.OwnerId == userId
                 || x.Members.Any(m => m.UserId == userId)
+                || x.Teams.Any(link => link.Team.IsActive && link.Team.Members.Any(m => m.UserId == userId))
                 || _context.OrganizationMembers.Any(m => m.UserId == userId && m.IsActive
                     && (m.Role == OrganizationRole.Administrator
                         || m.Role == OrganizationRole.Manager

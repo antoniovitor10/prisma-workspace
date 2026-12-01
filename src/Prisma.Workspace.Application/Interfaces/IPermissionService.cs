@@ -15,11 +15,12 @@ public interface IPermissionService
         string userId,
         PlatformPermission permission,
         IEnumerable<Guid> projectIds,
+        PermissionScope scope = PermissionScope.Project,
         CancellationToken cancellationToken = default)
     {
         var allowed = new HashSet<Guid>();
         foreach (var projectId in projectIds.Distinct())
-            if (await HasAsync(userId, permission, PermissionScope.Project, projectId, cancellationToken))
+            if (await HasAsync(userId, permission, scope, projectId, cancellationToken))
                 allowed.Add(projectId);
         return allowed;
     }

@@ -404,6 +404,9 @@ type SprintView = 'planning' | 'board' | 'metrics' | 'history';
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 const formatDate = (value: string) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(new Date(`${value}T12:00:00`));
+/** Passou da data final sem conclusão nem cancelamento: ainda precisa de um destino para os itens. */
+const isExpiredSprint = (sprint: Sprint) => sprint.status === 3 && !sprint.completedAt && !sprint.cancelledAt;
+const sprintStatusLabel = (sprint: Sprint) => isExpiredSprint(sprint) ? 'Vencida' : sprintStatusNames[sprint.status];
 const sprintStatusNames: Record<number, string> = { 1: 'Planejada', 2: 'Ativa', 3: 'Concluída', 4: 'Cancelada' };
 
 interface CapacityEditorProps {
@@ -504,7 +507,7 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
     mutationFn: ({ sprintId, status, action = 1, targetId }: { sprintId: string; status: number; action?: number; targetId?: string }) => previewMode ? Promise.resolve() : api.changeSprintStatus(sprintId, status, action, targetId || null),
     onMutate: () => setError(''),
     onSuccess: async (_, variables) => {
-      queryClient.setQueryData<Sprint[]>(['project-sprints', project.id], (current = []) => current.map((sprint) => sprint.id === variables.sprintId ? { ...sprint, status: variables.status } : sprint));
+      queryClient.setQueryData<Sprint[]>(['project-sprints', project.id], (current = []) => current.map((sprint) => sprint.id === variables.sprintId ? { ...sprint, status: variables.status, ...(variables.status === 3 ? { completedAt: new Date().toISOString() } : { cancelledAt: new Date().toISOString() }) } : sprint));
       setLifecycleStatus(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['project-sprints', project.id] }),
@@ -601,7 +604,7 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
         {(sprintQuery.data ?? []).map((sprint) => (
           <SprintTab key={sprint.id} $active={sprint.id === selectedSprintId} onClick={() => setSelectedSprintId(sprint.id)}>
             <strong><StatusDot $status={sprint.status} />{sprint.name}</strong>
-            <small>{sprintStatusNames[sprint.status]} · {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}{sprint.teamName ? ` · ${sprint.teamName}` : ''}</small>
+            <small>{sprintStatusLabel(sprint)} · {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}{sprint.teamName ? ` · ${sprint.teamName}` : ''}</small>
           </SprintTab>
         ))}
       </SprintRail>
@@ -613,9 +616,9 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
               <GoalProgress><small><span>Progresso da meta</span><b>{progress}%</b></small><ProgressTrack><ProgressFill $value={progress} /></ProgressTrack></GoalProgress>
               <div>
                 {/* D84: não existe "Iniciar sprint". O estado Ativa vem das datas. */}
-                {selectedSprint.status < 3 && <Secondary onClick={openEdit}><Pencil size={13} />Editar</Secondary>}
-                {selectedSprint.status === 2 && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(3)}><CheckCircle2 size={13} />Concluir sprint</Secondary>}
-                {selectedSprint.status < 3 && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(4)}><Ban size={13} />Cancelar sprint</Secondary>}
+                {(selectedSprint.status < 3 || isExpiredSprint(selectedSprint)) && <Secondary onClick={openEdit}><Pencil size={13} />Editar</Secondary>}
+                {(selectedSprint.status === 2 || isExpiredSprint(selectedSprint)) && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(3)}><CheckCircle2 size={13} />Concluir sprint</Secondary>}
+                {(selectedSprint.status < 3 || isExpiredSprint(selectedSprint)) && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(4)}><Ban size={13} />Cancelar sprint</Secondary>}
                 <Secondary disabled={deleteMutation.isPending} onClick={() => setDeleteOpen(true)}><Trash2 size={13} />Excluir sprint</Secondary>
               </div>
             </GoalSide>

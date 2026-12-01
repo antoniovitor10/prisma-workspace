@@ -181,6 +181,26 @@ public class GitTransitionTests
         Assert.Equal(3, f.Move.Requests.Count); Assert.Equal(MethodStatusCodes.InReview, f.Store.Tasks[0].StatusCode);
     }
 
+    [Fact]
+    public async Task Paused_repository_without_link_does_not_block_merges_of_the_active_ones()
+    {
+        var f = new Fixture(MethodStatusCodes.InReview); f.SetMerged();
+        var paused = f.AddRepository(); f.Store.Repositories[0] = paused with { Enabled = false };
+        Assert.True((await f.Process("closed")).Moved);
+        Assert.Equal(MethodStatusCodes.InTest, f.Store.Tasks[0].StatusCode);
+        Assert.DoesNotContain(paused.Id, f.Provider.ListedRepositories);
+    }
+    [Fact]
+    public async Task Paused_repository_with_a_link_to_the_task_still_blocks_the_merge()
+    {
+        var f = new Fixture(MethodStatusCodes.InReview); f.SetMerged();
+        var paused = f.AddRepository(); f.Store.Repositories[0] = paused with { Enabled = false };
+        f.Store.Links.Add(new(Guid.NewGuid(), paused.Id, f.Store.Tasks[0].WorkItemId, Guid.NewGuid(), null, "explicit",
+            "https://github.com/qa/second/pull/7", null, "human", f.Store.Now));
+        Assert.Equal("git_repository_disabled", (await f.Process("closed")).Code);
+        Assert.Empty(f.Move.Requests);
+    }
+
     private sealed class Fixture
     {
         public TransitionStore Store { get; } = new();
@@ -214,6 +234,9 @@ public class GitTransitionTests
     private sealed class TransitionStore : GitTestStore
     {
         public List<GitRepositoryDescriptor> Repositories { get; } = [];
+        public List<TaskGitLinkDto> Links { get; } = [];
+        public override Task<IReadOnlyList<TaskGitLinkDto>> GetTaskLinksAsync(Guid task, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<TaskGitLinkDto>>(Links.Where(x => x.WorkItemId == task).ToArray());
         public HashSet<string> Applied { get; } = [];
         public DateTimeOffset? LastNextAttemptAtUtc { get; private set; }
         public override Task<bool> CompleteDeliveryAsync(Guid id, byte[] version, string status, string? code, DateTimeOffset? retry, CancellationToken ct = default)

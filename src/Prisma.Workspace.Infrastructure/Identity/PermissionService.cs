@@ -62,6 +62,7 @@ public class PermissionService : IPermissionService
         string userId,
         PlatformPermission permission,
         IEnumerable<Guid> projectIds,
+        PermissionScope scope = PermissionScope.Project,
         CancellationToken cancellationToken = default)
     {
         var ids = projectIds.Where(id => id != Guid.Empty).Distinct().ToArray();
@@ -72,7 +73,7 @@ public class PermissionService : IPermissionService
         {
             // O token possui exatamente um projeto; nunca consultar permissões humanas de outros projetos.
             if (actor.ProjectId is { } projectId && ids.Contains(projectId) && await HasAsync(userId, permission,
-                    PermissionScope.Project, projectId, cancellationToken))
+                    scope, projectId, cancellationToken))
                 allowed.Add(projectId);
             return allowed;
         }
@@ -84,9 +85,9 @@ public class PermissionService : IPermissionService
             .Where(grant => grant.OrganizationId == organizationId && grant.UserId == userId
                 && grant.Permission == permission
                 && ((grant.Scope == PermissionScope.Organization && grant.ScopeId == null)
-                    || (grant.Scope == PermissionScope.Project && grant.ScopeId.HasValue && ids.Contains(grant.ScopeId.Value))))
+                    || (grant.Scope == scope && grant.ScopeId.HasValue && ids.Contains(grant.ScopeId.Value))))
             .Select(grant => new { grant.ScopeId, grant.IsAllowed }).ToListAsync(cancellationToken);
-        var defaultAllowed = RolePermissionCatalog.Allows(role.Value, permission, PermissionScope.Project);
+        var defaultAllowed = RolePermissionCatalog.Allows(role.Value, permission, scope);
         foreach (var id in ids)
         {
             var applicable = grants.Where(grant => grant.ScopeId == null || grant.ScopeId == id).ToList();

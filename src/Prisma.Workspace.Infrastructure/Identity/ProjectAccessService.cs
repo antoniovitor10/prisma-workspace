@@ -114,7 +114,7 @@ public class ProjectAccessService : IProjectAccessService
         if (globalAdmin) return ids.ToHashSet();
 
         var allowed = await _permissions.GetAllowedProjectIdsAsync(
-            userId, PlatformPermission.View, ids, cancellationToken);
+            userId, PlatformPermission.View, ids, cancellationToken: cancellationToken);
         if (allowed.Count == 0) return new HashSet<Guid>();
         var candidates = allowed.ToArray();
         var projects = await _context.Projects.AsNoTracking()
