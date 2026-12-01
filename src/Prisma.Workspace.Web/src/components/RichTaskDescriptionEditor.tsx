@@ -49,7 +49,7 @@ const Frame = styled.section<{ $expanded: boolean }>`
   position:${({$expanded})=>$expanded?'fixed':'relative'};
   inset:${({$expanded})=>$expanded?'0':'auto'};
   z-index:${({$expanded})=>$expanded?'100':'auto'};
-  display:flex;flex-direction:column;min-height:${({$expanded})=>$expanded?'100dvh':'440px'};
+  display:flex;flex-direction:column;min-height:${({$expanded})=>$expanded?'100dvh':'300px'};
   width:100%;overflow:hidden;border:1px solid ${({theme})=>theme.color.border};
   border-radius:${({$expanded,theme})=>$expanded?'0':theme.radius.lg};background:${({theme})=>theme.color.surface};
   box-shadow:${({$expanded,theme})=>$expanded?theme.shadow.lg:'none'};
@@ -70,8 +70,8 @@ const Toolbar = styled.div`
   select{flex:0 0 auto;min-width:116px;height:34px;padding:0 28px 0 9px;border:1px solid ${({theme})=>theme.color.border};border-radius:7px;background:${({theme})=>theme.color.surface};color:${({theme})=>theme.color.text};font:inherit;font-size:13px;}
 `;
 const Editor = styled.div<{ $expanded:boolean }>`
-  flex:1;min-height:${({$expanded})=>$expanded?'0':'386px'};overflow:auto;padding:18px 22px 48px;
-  .ProseMirror{min-height:${({$expanded})=>$expanded?'calc(100dvh - 126px)':'330px'};outline:none;color:${({theme})=>theme.color.text};font-size:15px;line-height:1.7;}
+  flex:1;min-height:${({$expanded})=>$expanded?'0':'200px'};overflow:auto;padding:16px 22px 24px;
+  .ProseMirror{min-height:${({$expanded})=>$expanded?'calc(100dvh - 126px)':'150px'};outline:none;color:${({theme})=>theme.color.text};font-size:15px;line-height:1.7;}
   .ProseMirror p{margin:7px 0}.ProseMirror h1{margin:18px 0 8px;font-size:26px;line-height:1.25}.ProseMirror h2{margin:16px 0 7px;font-size:21px}.ProseMirror h3{margin:14px 0 6px;font-size:17px}
   .ProseMirror ul,.ProseMirror ol{margin:8px 0;padding-left:24px}.ProseMirror ul[data-type=taskList]{padding:0;list-style:none}.ProseMirror ul[data-type=taskList] li{display:flex;gap:8px}.ProseMirror ul[data-type=taskList] li>div{flex:1}.ProseMirror input[type=checkbox]{margin-top:6px}
   .ProseMirror blockquote{margin:12px 0;padding-left:14px;border-left:3px solid ${({theme})=>theme.color.accentBlue};color:${({theme})=>theme.color.textMuted}}

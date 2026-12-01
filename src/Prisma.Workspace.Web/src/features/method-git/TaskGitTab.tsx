@@ -5,13 +5,14 @@ import styled from 'styled-components';
 import { methodApi } from './client';
 import { formatDateTime, gitBranchStateLabel, gitPollStatusMessage, gitPrState, gitPrStateLabel } from './gitLabels';
 import { ActionButton } from '../../components/ActionButton';
+import { Field } from '../../components/DetailBlock';
 import { gitChannelLabel, gitTimelineText, taskGitQueryKey, useTaskGit } from './taskGit';
 import { TaskGitPullRequestActions } from './TaskGitPullRequestActions';
 
-const Wrap = styled.div`display:grid;gap:22px;margin-top:20px;`;
+const Wrap = styled.div`display:grid;gap:22px;`;
 const Block = styled.section`
   display:grid;gap:9px;
-  >h3{display:flex;align-items:center;gap:7px;margin:0;color:${({ theme }) => theme.color.neutral[700]};font-size:13.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;}
+  >h3{display:flex;align-items:center;gap:7px;margin:0;color:${({ theme }) => theme.color.text};font-size:14px;font-weight:700;}
 `;
 const List = styled.ul`display:grid;margin:0;padding:0;list-style:none;border:1px solid ${({ theme }) => theme.color.border};border-radius:${({ theme }) => theme.radius.lg};overflow:hidden;`;
 const Item = styled.li`
@@ -40,14 +41,8 @@ const Form = styled.form`
   @media(max-width:640px){grid-template-columns:1fr;}
 `;
 const UrlForm = styled(Form)`grid-template-columns:minmax(0,1fr) auto;@media(max-width:640px){grid-template-columns:1fr;}`;
-const Field = styled.label`
-  display:grid;gap:5px;min-width:0;color:${({ theme }) => theme.color.textMuted};font-size:12px;font-weight:800;text-transform:uppercase;
-  input,select{width:100%;min-height:38px;padding:0 9px;border:1px solid ${({ theme }) => theme.color.border};border-radius:${({ theme }) => theme.radius.md};
-    background:${({ theme }) => theme.color.surface};color:${({ theme }) => theme.color.text};font:inherit;font-size:14px;font-weight:500;text-transform:none;outline:none;}
-  input:focus,select:focus{border-color:${({ theme }) => theme.color.accentBlue};box-shadow:0 0 0 2px color-mix(in srgb, ${({ theme }) => theme.color.accentBlue} 14%, transparent);}
-`;
 const Button = styled.button`
-  display:inline-flex;min-height:38px;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:0;border-radius:${({ theme }) => theme.radius.md};
+  display:inline-flex;min-height:44px;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:0;border-radius:${({ theme }) => theme.radius.md};
   background:${({ theme }) => theme.color.brandControlBackground};color:${({ theme }) => theme.color.onBrand};font-size:13px;font-weight:800;
   &:disabled{opacity:.55;}
   &:focus-visible{outline:2px solid ${({ theme }) => theme.color.accentBlue};outline-offset:2px;}

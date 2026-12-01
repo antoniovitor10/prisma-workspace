@@ -61,7 +61,8 @@ test('B-1: editar o título de uma Tarefa filha de História mantém o tipo Tare
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Tarefa', { exact: true })).toBeVisible();
 
-  const title = dialog.getByRole('textbox', { name: 'Título', exact: true });
+  await dialog.getByRole('button', { name: 'Editar título', exact: true }).click();
+  const title = dialog.getByRole('textbox', { name: 'Editar título', exact: true });
   const saved = page.waitForResponse(r => r.url().includes(`/api/WorkItems/${taskId}`) && r.request().method() === 'PUT');
   await title.fill('Tarefa filha editada pela gaveta');
   await title.blur();
@@ -69,7 +70,7 @@ test('B-1: editar o título de uma Tarefa filha de História mantém o tipo Tare
 
   await page.reload();
   const reopened = page.getByRole('dialog');
-  await expect(reopened.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('Tarefa filha editada pela gaveta');
+  await expect(reopened.getByTitle('Clique duas vezes para editar o título')).toHaveText('Tarefa filha editada pela gaveta');
   await expect(reopened.getByText('Tarefa', { exact: true })).toBeVisible();
   await expect(reopened.getByText('Subtarefa', { exact: true })).toHaveCount(0);
   expect((await api(page, `/api/WorkItems/${taskId}`)).body.kind).toBe(5);

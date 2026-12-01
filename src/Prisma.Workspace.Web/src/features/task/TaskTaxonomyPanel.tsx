@@ -1,5 +1,7 @@
 ﻿import { useEffect, useState, useCallback } from 'react';
+import styled from 'styled-components';
 import { ActionButton } from '../../components/ActionButton';
+import { ControlScope, Field, MoreFields, fieldErrorText, fieldLabel } from '../../components/DetailBlock';
 import { api } from '../../services/api';
 
 interface Catalog { id: string; name: string; color: string; }
@@ -13,15 +15,25 @@ interface Props {
   onChanged: () => void;
 }
 
-const box: React.CSSProperties = { padding: '14px 0', borderBottom: '1px solid #edf2f7' };
-const label: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.4, display: 'block', marginBottom: 8 };
-const select: React.CSSProperties = { width: '100%', padding: '7px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 15 };
+const Columns = styled(ControlScope)`display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;align-items:start;@media(max-width:760px){grid-template-columns:minmax(0,1fr);}`;
+const Group = styled.div`display:grid;gap:6px;min-width:0;`;
+const Label = styled.span`${fieldLabel}`;
+const Tags = styled.div`display:flex;min-height:44px;flex-wrap:wrap;align-items:center;gap:6px;`;
+const ErrorText = styled.p`${fieldErrorText}margin-top:12px;`;
+const Muted = styled.span`color:${({ theme }) => theme.color.textMutedAccessible};font-size:13.5px;`;
+const AddRow = styled.div`display:flex;gap:8px;>input{flex:1;}`;
+const Add = styled.button`
+  flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid ${({ theme }) => theme.color.borderStrong};border-radius:${({ theme }) => theme.radius.md};
+  background:${({ theme }) => theme.color.surface};color:${({ theme }) => theme.color.brandAccessible};font-size:13px;font-weight:600;
+  &:hover{border-color:${({ theme }) => theme.color.brandAccessible};}
+`;
 
 export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, points, tagIds, showPoints = true, onChanged }) => {
   const [types, setTypes] = useState<Catalog[]>([]);
   const [tags, setTags] = useState<Catalog[]>([]);
   const [newType, setNewType] = useState('');
   const [newTag, setNewTag] = useState('');
+  const [error, setError] = useState('');
 
   const loadCatalogs = useCallback(async () => {
     try {
@@ -32,87 +44,86 @@ export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, poi
 
   useEffect(() => { loadCatalogs(); }, [loadCatalogs]);
 
-  const save = async (typeId: string | null, pts: number | null, tIds: string[]) => {
+  const guard = async (action: () => Promise<void>) => {
+    setError('');
+    try { await action(); } catch (failure) { setError((failure as Error).message); }
+  };
+
+  const save = (typeId: string | null, pts: number | null, tIds: string[]) => guard(async () => {
     await api.setTaxonomy(workItemId, typeId, pts, tIds);
     onChanged();
-  };
+  });
 
   const toggleTag = async (id: string) => {
     const next = tagIds.includes(id) ? tagIds.filter(x => x !== id) : [...tagIds, id];
     await save(taskTypeId ?? null, points ?? null, next);
   };
 
-  const createType = async () => {
+  const createType = () => guard(async () => {
     if (!newType.trim()) return;
     const created = await api.createTaskType(newType.trim(), '#1E7BD7');
     setNewType('');
     await loadCatalogs();
-    await save(created.id, points ?? null, tagIds);
-  };
+    await api.setTaxonomy(workItemId, created.id, points ?? null, tagIds);
+    onChanged();
+  });
 
-  const createTag = async () => {
+  const createTag = () => guard(async () => {
     if (!newTag.trim()) return;
     const palette = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'];
     const color = palette[Math.floor(Math.random() * palette.length)];
     const created = await api.createTag(newTag.trim(), color);
     setNewTag('');
     await loadCatalogs();
-    await save(taskTypeId ?? null, points ?? null, [...tagIds, created.id]);
-  };
+    await api.setTaxonomy(workItemId, taskTypeId ?? null, points ?? null, [...tagIds, created.id]);
+    onChanged();
+  });
 
   return (
     <>
-      <div style={box}>
-        <span style={label}>Tipo de tarefa</span>
-        <select
-          style={select}
-          value={taskTypeId ?? ''}
-          onChange={e => save(e.target.value || null, points ?? null, tagIds)}
-        >
-          <option value="">Sem tipo</option>
-          {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          <input style={{ ...select, flex: 1 }} placeholder="Novo tipo..." value={newType} onChange={e => setNewType(e.target.value)} />
-          <ActionButton type="button" loadingLabel="Criando tipo" onClick={createType} style={{ padding: '7px 10px', borderRadius: 6, background: '#1E7BD7', color: '#fff', fontWeight: 700, fontSize: 14 }}>+ Criar</ActionButton>
-        </div>
-      </div>
+    <Columns>
+      <Group>
+          <Label>Tipo de tarefa</Label>
+          <select
+            aria-label="Tipo de tarefa"
+            value={taskTypeId ?? ''}
+            onChange={e => save(e.target.value || null, points ?? null, tagIds)}
+          >
+            <option value="">Sem tipo</option>
+            {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+      </Group>
 
-      <div style={box}>
-        <span style={label}>Tags</span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {tags.map(t => {
-            const on = tagIds.includes(t.id);
-            return (
-              <ActionButton
-                key={t.id}
-                type="button"
-                loadingLabel={on ? `Removendo a tag ${t.name}` : `Aplicando a tag ${t.name}`}
-                onClick={() => toggleTag(t.id)}
-                style={{
-                  fontSize: 14, fontWeight: 600, padding: '3px 10px', borderRadius: 999,
-                  border: `1px solid ${t.color}`,
-                  color: on ? '#fff' : t.color, background: on ? t.color : 'transparent'
-                }}
-              >
-                {t.name}
-              </ActionButton>
-            );
-          })}
-          {tags.length === 0 && <span style={{ fontSize: 14, color: '#94A3B8' }}>Nenhuma tag ainda.</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          <input style={{ ...select, flex: 1 }} placeholder="Nova tag..." value={newTag} onChange={e => setNewTag(e.target.value)} />
-          <ActionButton type="button" loadingLabel="Criando tag" onClick={createTag} style={{ padding: '7px 10px', borderRadius: 6, background: '#64748B', color: '#fff', fontWeight: 700, fontSize: 14 }}>+ Criar</ActionButton>
-        </div>
-      </div>
+      <Group>
+          <Label>Tags</Label>
+          <Tags>
+            {tags.map(t => {
+              const on = tagIds.includes(t.id);
+              return (
+                <ActionButton
+                  key={t.id}
+                  type="button"
+                  aria-pressed={on}
+                  loadingLabel={on ? `Removendo a tag ${t.name}` : `Aplicando a tag ${t.name}`}
+                  onClick={() => toggleTag(t.id)}
+                  style={{
+                    fontSize: 13, fontWeight: 600, padding: '4px 11px', borderRadius: 999,
+                    border: `1px solid ${t.color}`,
+                    color: on ? '#fff' : 'inherit', background: on ? t.color : 'transparent'
+                  }}
+                >
+                  {t.name}
+                </ActionButton>
+              );
+            })}
+            {tags.length === 0 && <Muted>Nenhuma tag ainda.</Muted>}
+          </Tags>
+      </Group>
 
-      {showPoints && <div style={box}>
-        <span style={label}>Pontos</span>
+      {showPoints && <Field>Pontos
         <input
           type="number"
           min="0"
-          style={select}
           defaultValue={points ?? ''}
           placeholder="—"
           onBlur={e => {
@@ -120,7 +131,21 @@ export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, poi
             if (v !== (points ?? null)) save(taskTypeId ?? null, v, tagIds);
           }}
         />
-      </div>}
+      </Field>}
+    </Columns>
+    <MoreFields storageKey="prisma-task-more-taxonomy" label="Criar tipo ou tag" itemId={workItemId}>
+      <Columns>
+        <AddRow>
+          <input placeholder="Novo tipo..." value={newType} onChange={e => setNewType(e.target.value)} />
+          <Add as={ActionButton} type="button" loadingLabel="Criando tipo" onClick={createType}>+ Criar</Add>
+        </AddRow>
+        <AddRow>
+          <input placeholder="Nova tag..." value={newTag} onChange={e => setNewTag(e.target.value)} />
+          <Add as={ActionButton} type="button" loadingLabel="Criando tag" onClick={createTag}>+ Criar</Add>
+        </AddRow>
+      </Columns>
+    </MoreFields>
+    {error && <ErrorText role="alert">{error}</ErrorText>}
     </>
   );
 };
