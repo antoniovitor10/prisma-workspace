@@ -107,13 +107,18 @@ test('Runrun 50577: horas de projeto arquivado saem de Meu Tempo e voltam ao res
       const board = await f.board();
       const stages = await f.get<BoardStage[]>(`/api/Stages/board/${board.id}`);
       const item = await f.item(board.id, stages[0].id, { kind: 5 });
+      // Pessoa própria: a conta E2E repete este horário em cada dispositivo e horas sobrepostas são recusadas.
+      const person = await f.member();
       const start = new Date('2026-03-10T09:00:00-03:00');
       const created = await f.api('/api/TimeEntries/manual', 'POST', {
         workItemId: item.id, startedAt: start.toISOString(), endedAt: new Date(start.getTime() + 3_600_000).toISOString(),
-      });
+      }, person);
       expect(created.ok(), await created.text()).toBe(true);
-      const mine = async () => (await f.get<Array<{ workItemId: string }>>('/api/me/time/daily-by-task?date=2026-03-10'))
-        .some(entry => entry.workItemId === item.id);
+      const mine = async () => {
+        const response = await f.api('/api/me/time/daily-by-task?date=2026-03-10', 'GET', undefined, person);
+        expect(response.status()).toBe(200);
+        return (await response.json() as Array<{ workItemId: string }>).some(entry => entry.workItemId === item.id);
+      };
 
       expect(await mine()).toBe(true);
       expect((await f.api(`/api/projects/${f.projectId}/archive`, 'POST')).status()).toBe(204);
