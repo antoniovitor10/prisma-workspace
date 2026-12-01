@@ -2,8 +2,8 @@
 titulo: Quadro Kanban
 resumo: Quadros, colunas, criar e mover cards, filtros, ações em massa, visões e Meu trabalho.
 ordem: 1
-atualizado_em: 2026-11-27
-revisar_ate: 2027-05-27
+atualizado_em: 2026-12-01
+revisar_ate: 2027-06-01
 paginas:
   - /projects/:projectId/boards#quadros
   - /boards/:boardId#quadros
@@ -46,7 +46,7 @@ Uma tarefa está concluída quando está numa coluna classificada como **Conclu�
 
 ## Criar um card {#criar-um-card}
 
-1. Clique em **Novo Card** no pé da coluna.
+1. Clique em **Novo Card**, logo abaixo do título da coluna. Ele fica sempre à vista: só a lista de cards rola.
 2. Preencha **Título do Card** e, se quiser, subtítulo e descrição em Markdown.
 3. Escolha o **Tipo do Card**, a prioridade (Baixa, Média ou Alta), as horas estimadas, a **Sprint** (ativa ou planejada; sem escolha, o card fica no Product Backlog) e o **Responsável principal** (obrigatório). Responsáveis adicionais são opcionais.
 4. Clique em **Criar Card**. O card novo entra no topo da coluna.
