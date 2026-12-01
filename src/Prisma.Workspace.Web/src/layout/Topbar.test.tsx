@@ -106,6 +106,26 @@ describe('Topbar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Nova organização' })).not.toBeInTheDocument();
   });
 
+  it('abre Meu Tempo pelo menu da conta em qualquer tela', async () => {
+    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [] });
+    vi.spyOn(api, 'getMyWeeklyTime').mockResolvedValue({ weekStart: '2026-11-30', days: [{ date: '2026-11-30', totalSeconds: 5400, totalHours: 1.5 }] });
+    renderTopbar();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu da conta' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Meu Tempo' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Meu Tempo' }));
+    expect(await dialog.findByText('Semana de 30/11')).toBeVisible();
+  });
+
+  it('não oferece Meu Tempo ao solicitante externo', async () => {
+    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 8, allowedPermissions: [] });
+    renderTopbar(['/requests'], { ...organizations[0], role: 8 });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu da conta' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sair' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Meu Tempo' })).not.toBeInTheDocument();
+  });
+
   it('exibe a navegação principal e os controles globais no cabeçalho', async () => {
     vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [] });
     renderTopbar();
