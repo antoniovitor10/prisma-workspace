@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArchiveX, CheckCircle2, Clock3, Inbox, Link2, MessageSquare, Route, Search, Send, ShieldCheck, UserCheck } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { TaskDetailDrawer } from '../components/TaskDetailDrawer';
 import { previewMode, previewProject } from '../preview';
@@ -9,6 +10,8 @@ import type { ExternalRequest, ExternalRequestTriageInput } from '../types/porta
 import type { BacklogItem } from '../types/scrum';
 import type { ProjectSummary } from './Projects';
 import { ActionButton } from '../components/ActionButton';
+import { OrganizationStateContext } from '../features/organizations/OrganizationState';
+import { TriageReasonDialog } from '../features/portal/TriageReasonDialog';
 import { EditGate } from '../features/access/EditGate';
 import { useProjectAccess } from '../features/access/useAccess';
 
@@ -48,29 +51,44 @@ const age = (value:string) => {
   return minutes<60?`${minutes} min`:`${Math.floor(minutes/60)}h ${minutes%60}min`;
 };
 const triageStatusLabels:Record<number,string>={1:'Nova',2:'Aceita',3:'Aguardando informações',4:'Recusada',5:'Duplicada',6:'Encaminhada'};
+/** Ações cujo texto é enviado ao solicitante, como mensagem no acompanhamento e por e-mail. */
+const reasonDialogs={
+  3:{title:'Recusar solicitação',description:'A justificativa será enviada ao solicitante, por e-mail e no acompanhamento público. Não escreva informações internas.',label:'Justificativa da recusa',maxLength:1000,submitLabel:'Recusar e enviar',loadingLabel:'Recusando solicitação'},
+  4:{title:'Pedir informações',description:'A mensagem será enviada ao solicitante, por e-mail e no acompanhamento público.',label:'Quais informações o solicitante deve complementar?',maxLength:4000,submitLabel:'Enviar pedido',loadingLabel:'Pedindo informações'},
+} as const;
 export function Requests(){
+  // Solicitante externo (perfil 8) só acompanha as próprias solicitações; a triagem é da equipe.
+  const isRequester=useContext(OrganizationStateContext)?.current.role===8;
+  const [searchParams,setSearchParams]=useSearchParams();
+  const requestedId=searchParams.get('request');
   const queryClient=useQueryClient();
   const [search,setSearch]=useState('');
   const [selected,setSelected]=useState<ExternalRequest|null>(null);
   const [drawerOpen,setDrawerOpen]=useState(false);
   const [reply,setReply]=useState('');
+  const [reasonAction,setReasonAction]=useState<3|4|null>(null);
   const [triage,setTriage]=useState({category:'',priority:1,responsibleId:'',teamId:'',projectId:'',boardId:'',stageId:'',relatedNumber:''});
   const requestsQuery=useQuery<ExternalRequest[]>({queryKey:['external-requests'],retry:false,queryFn:async()=>{try{return await api.getExternalRequests();}catch(error){if(previewMode)return previewRequests;throw error;}}});
-  const projectsQuery=useQuery<ProjectSummary[]>({queryKey:['projects','triage'],queryFn:()=>api.getProjects(true),enabled:!previewMode,initialData:previewMode?[previewProject]:undefined});
-  const membersQuery=useQuery<OrganizationMember[]>({queryKey:['organization','members'],queryFn:()=>api.getOrganizationMembers(),enabled:!previewMode});
-  const stagesQuery=useQuery<BoardStage[]>({queryKey:['board-stages',triage.boardId],queryFn:()=>api.getBoardStages(triage.boardId),enabled:!previewMode&&Boolean(triage.boardId)});
-  const access=useProjectAccess(selected?.projectId);
+  const projectsQuery=useQuery<ProjectSummary[]>({queryKey:['projects','triage'],queryFn:()=>api.getProjects(true),enabled:!previewMode&&!isRequester,initialData:previewMode?[previewProject]:undefined});
+  const membersQuery=useQuery<OrganizationMember[]>({queryKey:['organization','members'],queryFn:()=>api.getOrganizationMembers(),enabled:!previewMode&&!isRequester});
+  const stagesQuery=useQuery<BoardStage[]>({queryKey:['board-stages',triage.boardId],queryFn:()=>api.getBoardStages(triage.boardId),enabled:!previewMode&&!isRequester&&Boolean(triage.boardId)});
+  const access=useProjectAccess(isRequester?undefined:selected?.projectId);
   const targetProject=projectsQuery.data?.find(project=>project.id===triage.projectId);
   const targetStages=[...(stagesQuery.data??[])].sort((a,b)=>a.position-b.position);
   const targetStageId=triage.stageId||targetStages[0]?.id;
   const targetMemberIds=new Set(targetProject?.members?.map(member=>member.userId)??[]);
   const targetMembers=membersQuery.data?.filter(member=>member.isActive&&targetMemberIds.has(member.userId))??[];
   useEffect(()=>{if(selected)setTriage({category:selected.category??'',priority:selected.priority,responsibleId:selected.responsibleId??'',teamId:selected.teamId??'',projectId:selected.projectId,boardId:selected.boardId,stageId:selected.stageId??'',relatedNumber:''});},[selected]);
+  // Link da busca e das notificações: abre a solicitação pedida na URL.
+  useEffect(()=>{const match=requestedId?requestsQuery.data?.find(item=>item.id===requestedId):undefined;if(match)setSelected(current=>current?.id===match.id?current:match);},[requestedId,requestsQuery.data]);
+  const selectRequest=(item:ExternalRequest)=>{if(requestedId)setSearchParams({},{replace:true});setSelected(item);};
   const normalized=search.trim().toLocaleLowerCase('pt-BR');
   const requests=useMemo(()=>(requestsQuery.data??[]).filter(item=>!normalized||`${item.protocol} ${item.title} ${item.requesterName}`.toLocaleLowerCase('pt-BR').includes(normalized)),[requestsQuery.data,normalized]);
   const replyMutation=useMutation({mutationFn:()=>selected&&reply.trim()?api.replyToExternalRequest(selected.protocol,reply.trim()):Promise.resolve(),onSuccess:async()=>{setReply('');await queryClient.invalidateQueries({queryKey:['external-requests']});const refreshed=queryClient.getQueryData<ExternalRequest[]>(['external-requests']);setSelected(refreshed?.find(item=>item.id===selected?.id)??selected);}});
   const triageMutation=useMutation({mutationFn:(input:ExternalRequestTriageInput)=>selected?api.triageExternalRequest(selected.protocol,input):Promise.resolve(),onSuccess:async(value)=>{if(value)setSelected(value as ExternalRequest);await queryClient.invalidateQueries({queryKey:['external-requests']});}});
   const applyTriage=(action:number,extra:Partial<ExternalRequestTriageInput>={})=>triageMutation.mutate({action,...extra});
+  const openReason=(action:3|4)=>{triageMutation.reset();setReasonAction(action);};
+  const submitReason=(text:string)=>{if(reasonAction)triageMutation.mutate(reasonAction===3?{action:3,reason:text}:{action:4,message:text},{onSuccess:()=>setReasonAction(null)});};
   // Só o botão da ação em andamento mostra o loading; os demais da triagem ficam bloqueados até ela terminar.
   const triageBusy=(action:number)=>triageMutation.isPending&&triageMutation.variables?.action===action;
   const triageLocked=(action:number)=>triageMutation.isPending&&triageMutation.variables?.action!==action;
@@ -80,16 +98,16 @@ export function Requests(){
   const completed=(requestsQuery.data??[]).filter(item=>item.completedAt).length;
 
   return <Page>
-    <Header><div><h1>Solicitações</h1><p>Fila real do Portal Externo, integrada às tarefas e ao fluxo do projeto.</p></div><SearchBox><Search size={14}/><input aria-label="Buscar solicitações" placeholder="Protocolo, assunto ou solicitante..." value={search} onChange={event=>setSearch(event.target.value)}/></SearchBox></Header>
+    <Header><div><h1>Solicitações</h1><p>{isRequester?'Acompanhe as solicitações que você abriu.':'Fila real do Portal Externo, integrada às tarefas e ao fluxo do projeto.'}</p></div><SearchBox><Search size={14}/><input aria-label="Buscar solicitações" placeholder="Protocolo, assunto ou solicitante..." value={search} onChange={event=>setSearch(event.target.value)}/></SearchBox></Header>
     <Kpis><Kpi><span><Inbox size={17}/></span><div><small>Aguardando atendimento</small><strong>{pending}</strong></div></Kpi><Kpi><span><MessageSquare size={17}/></span><div><small>Com interação</small><strong>{(requestsQuery.data??[]).filter(item=>item.messages.length>0).length}</strong></div></Kpi><Kpi><span><ShieldCheck size={17}/></span><div><small>Concluídas</small><strong>{completed}</strong></div></Kpi></Kpis>
-    <Queue><QueueHeader><h2>Fila de triagem</h2><span>Origem, protocolo e status preservados</span></QueueHeader><Head><span>Protocolo</span><span>Solicitação</span><span>Solicitante</span><span>Status</span><span>Na fila</span></Head>
-      {requests.map(item=><Row key={item.id} onClick={()=>setSelected(item)}><Origin><Inbox size={12}/>{item.protocol}</Origin><strong>{item.title}</strong><span>{item.requesterName}</span><StatusStack><Status>{triageStatusLabels[item.triageStatus]??item.status}</Status></StatusStack><span><Clock3 size={11}/> {age(item.createdAt)}</span></Row>)}
-      {requestsQuery.isLoading&&<Empty>Carregando solicitações...</Empty>}{requestsQuery.error&&<Empty><AlertTriangle size={18}/><br/>{(requestsQuery.error as Error).message}</Empty>}{!requestsQuery.isLoading&&!requestsQuery.error&&requests.length===0&&<Empty>Nenhuma solicitação na fila.<br/>Novas entradas nascem no Portal Externo (Configurações do projeto → Portal habilitado + formulário publicado). Esta tela é só leitura/triagem.</Empty>}
+    <Queue><QueueHeader><h2>{isRequester?'Minhas solicitações':'Fila de triagem'}</h2><span>Origem, protocolo e status preservados</span></QueueHeader><Head><span>Protocolo</span><span>Solicitação</span><span>Solicitante</span><span>Status</span><span>Na fila</span></Head>
+      {requests.map(item=><Row key={item.id} onClick={()=>selectRequest(item)}><Origin><Inbox size={12}/>{item.protocol}</Origin><strong>{item.title}</strong><span>{item.requesterName}</span><StatusStack><Status>{triageStatusLabels[item.triageStatus]??item.status}</Status></StatusStack><span><Clock3 size={11}/> {age(item.createdAt)}</span></Row>)}
+      {requestsQuery.isLoading&&<Empty>Carregando solicitações...</Empty>}{requestsQuery.error&&<Empty><AlertTriangle size={18}/><br/>{(requestsQuery.error as Error).message}</Empty>}{!requestsQuery.isLoading&&!requestsQuery.error&&requests.length===0&&<Empty>{isRequester?'Você ainda não abriu solicitações.':<>Nenhuma solicitação na fila.<br/>Novas entradas nascem no Portal Externo (Configurações do projeto → Portal habilitado + formulário publicado). Esta tela é só leitura/triagem.</>}</Empty>}
     </Queue>
-    {selected&&<Detail><div><h2>{selected.title}</h2><p style={{fontSize:13,color:'#64748b',marginTop:5}}>{selected.protocol} · {selected.projectName} · {selected.requesterName} · {selected.externalFormTitle??'Portal Externo'}</p>{selected.description&&<p style={{fontSize:13.5,lineHeight:1.6,marginTop:12}}>{selected.description}</p>}{(selected.category||selected.relatedService||selected.requesterPhone)&&<p style={{fontSize:12,color:'#64748b',marginTop:8}}>Categoria: {selected.category||'—'} · Serviço: {selected.relatedService||'—'} · Telefone: {selected.requesterPhone||'—'}</p>}<OpenTask onClick={()=>setDrawerOpen(true)}><Inbox size={13}/>Abrir tarefa #{selected.workItemNumber}</OpenTask><Conversation>{selected.messages.map(message=><Message key={message.id} $agent={message.authorType===2}><strong>{message.authorName}</strong><p>{message.content}</p><small>{new Date(message.createdAt).toLocaleString('pt-BR')}</small></Message>)}{selected.messages.length===0&&<Empty>Ainda não há mensagens públicas.</Empty>}</Conversation></div><Side>
+    {selected&&<Detail><div><h2>{selected.title}</h2><p style={{fontSize:13,color:'#64748b',marginTop:5}}>{selected.protocol} · {selected.projectName} · {selected.requesterName} · {selected.externalFormTitle??'Portal Externo'}</p>{selected.description&&<p style={{fontSize:13.5,lineHeight:1.6,marginTop:12}}>{selected.description}</p>}{(selected.category||selected.relatedService||selected.requesterPhone)&&<p style={{fontSize:12,color:'#64748b',marginTop:8}}>Categoria: {selected.category||'—'} · Serviço: {selected.relatedService||'—'} · Telefone: {selected.requesterPhone||'—'}</p>}{!isRequester&&<OpenTask onClick={()=>setDrawerOpen(true)}><Inbox size={13}/>Abrir tarefa #{selected.workItemNumber}</OpenTask>}<Conversation>{selected.messages.map(message=><Message key={message.id} $agent={message.authorType===2}><strong>{message.authorName}</strong><p>{message.content}</p><small>{new Date(message.createdAt).toLocaleString('pt-BR')}</small></Message>)}{selected.messages.length===0&&<Empty>Ainda não há mensagens públicas.</Empty>}</Conversation></div>{isRequester?<Side><Triage><h3>Situação · {triageStatusLabels[selected.triageStatus]??selected.status}</h3><p>Para responder ou enviar anexos, abra o link de acompanhamento recebido por e-mail.</p></Triage></Side>:<Side>
       <Triage><h3>Triagem · {triageStatusLabels[selected.triageStatus]??'Nova'}</h3><p>{!access.isLoaded||access.canAnswerRequests?'Toda ação abaixo é registrada no histórico da solicitação e da tarefa.':'Você pode acompanhar esta solicitação, mas não fazer a triagem.'}</p>
         <EditGate allowed={access.canAnswerRequests}>
-        <Quick><ActionButton className="primary" disabled={triageLocked(2)} loading={triageBusy(2)} loadingLabel="Aceitando solicitação" onClick={()=>applyTriage(2)}><UserCheck size={11}/>Aceitar</ActionButton><ActionButton disabled={triageLocked(4)} loading={triageBusy(4)} loadingLabel="Pedindo informações" onClick={()=>{const text=window.prompt('Quais informações o solicitante deve complementar?');if(text)applyTriage(4,{message:text});}}><MessageSquare size={11}/>Pedir informações</ActionButton><ActionButton className="danger" disabled={triageLocked(3)} loading={triageBusy(3)} loadingLabel="Recusando solicitação" onClick={()=>{const reason=window.prompt('Justificativa obrigatória da recusa:');if(reason)applyTriage(3,{reason});}}><ArchiveX size={11}/>Recusar</ActionButton></Quick>
+        <Quick><ActionButton className="primary" disabled={triageLocked(2)} loading={triageBusy(2)} loadingLabel="Aceitando solicitação" onClick={()=>applyTriage(2)}><UserCheck size={11}/>Aceitar</ActionButton><button type="button" disabled={triageMutation.isPending} onClick={()=>openReason(4)}><MessageSquare size={11}/>Pedir informações</button><button type="button" className="danger" disabled={triageMutation.isPending} onClick={()=>openReason(3)}><ArchiveX size={11}/>Recusar</button></Quick>
         <Controls><label>Categoria<input value={triage.category} onChange={event=>setTriage({...triage,category:event.target.value})}/></label><ActionButton disabled={!triage.category||triageLocked(5)} loading={triageBusy(5)} loadingLabel="Alterando categoria" onClick={()=>applyTriage(5,{category:triage.category})}>Alterar categoria</ActionButton>
           <label>Prioridade<select value={triage.priority} onChange={event=>setTriage({...triage,priority:Number(event.target.value)})}><option value={0}>Baixa</option><option value={1}>Média</option><option value={2}>Alta</option><option value={3}>Crítica</option></select></label><ActionButton disabled={triageLocked(6)} loading={triageBusy(6)} loadingLabel="Aplicando prioridade" onClick={()=>applyTriage(6,{priority:triage.priority})}>Aplicar prioridade</ActionButton>
           <label>Responsável<select value={triage.responsibleId} onChange={event=>setTriage({...triage,responsibleId:event.target.value})}><option value="">Sem responsável</option>{targetMembers.map(member=><option key={member.userId} value={member.userId}>{member.name}</option>)}</select></label><ActionButton disabled={triageLocked(7)} loading={triageBusy(7)} loadingLabel="Definindo responsável" onClick={()=>applyTriage(7,{responsibleId:triage.responsibleId||undefined})}>Definir responsável</ActionButton>
@@ -101,7 +119,8 @@ export function Requests(){
         <Audit>{selected.triageEvents.slice().reverse().map(event=><article key={event.id}><strong>{event.actorName}</strong><p>{event.description}</p><small>{new Date(event.createdAt).toLocaleString('pt-BR')}</small></article>)}</Audit>
       </Triage>
       <EditGate allowed={access.canAnswerRequests}><Reply onSubmit={submit}><h3>Responder ao solicitante</h3><textarea required maxLength={4000} value={reply} onChange={event=>setReply(event.target.value)} placeholder="A resposta ficará visível no acompanhamento público."/><ActionButton type="submit" disabled={!reply.trim()} loading={replyMutation.isPending} loadingLabel="Enviando resposta"><Send size={13}/>Enviar resposta</ActionButton>{selected.completionConfirmedAt&&<p><CheckCircle2 size={12}/> Conclusão confirmada pelo solicitante.</p>}</Reply></EditGate>
-    </Side></Detail>}
+    </Side>}</Detail>}
+    {selected&&reasonAction&&<TriageReasonDialog key={reasonAction} {...reasonDialogs[reasonAction]} pending={triageMutation.isPending} error={triageMutation.error?(triageMutation.error as Error).message:undefined} onSubmit={submitReason} onClose={()=>setReasonAction(null)}/>}
     <TaskDetailDrawer item={drawerOpen?drawerItem:null} projectKey={selected?.projectKey??'EXT'} onOpenChange={open=>{setDrawerOpen(open);if(!open)setDrawerOpen(false);}}/>
   </Page>;
 }

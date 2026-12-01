@@ -95,10 +95,18 @@ public class ExternalPortalRepository : IExternalPortalRepository
 
     public Task<ExternalRequest?> GetRequestByProtocolAsync(string protocol, CancellationToken cancellationToken = default)
         => RequestQuery(ignoreFilters: true)
+            .Include(x => x.WorkItem).ThenInclude(x => x.StageHistories.Where(history => history.LeftAt == null))
             .FirstOrDefaultAsync(x => x.Protocol == protocol, cancellationToken);
 
     public async Task<IReadOnlyList<ExternalRequest>> GetRequestsAsync(CancellationToken cancellationToken = default)
         => await RequestQuery(ignoreFilters: false)
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ExternalRequest>> GetRequestsByRequesterAsync(
+        string userId, string? email, CancellationToken cancellationToken = default)
+        => await RequestQuery(ignoreFilters: false)
+            .Where(x => x.WorkItem.RequesterId == userId || (email != null && x.RequesterEmail == email))
             .OrderByDescending(x => x.UpdatedAt)
             .ToListAsync(cancellationToken);
 

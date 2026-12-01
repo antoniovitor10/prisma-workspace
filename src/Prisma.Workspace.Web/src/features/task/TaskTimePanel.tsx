@@ -28,7 +28,7 @@ const PersonRow = styled.article`display:grid;grid-template-columns:minmax(0,1fr
 const Log = styled.details`border-bottom:1px solid ${({theme})=>theme.color.border};>summary{display:flex;align-items:center;gap:7px;padding:12px 16px;color:${({theme})=>theme.color.textMuted};font-size:13px;font-weight:800;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:'+';margin-left:auto;font-size:16px} &[open]>summary::after{content:'−'}`;
 const History = styled.div`display:grid;max-height:240px;overflow:auto;`;
 const Empty = styled.p`padding:16px;text-align:center;color:${({theme})=>theme.color.textMuted};font-size:13px;`;
-const Error = styled.p`padding:8px 16px;color:${({theme})=>theme.color.danger};font-size:13px;`;
+const Error = styled.p`padding:8px 16px;color:${({theme})=>theme.color.danger};font-size:13px;&.wide{margin:0;padding:0;}`;
 const TimerStatus = styled.p<{ $active?: boolean }>`margin:0;padding:8px 16px;border-bottom:1px solid ${({theme})=>theme.color.border};background:${({theme,$active})=>$active?`color-mix(in srgb, ${theme.color.success} 9%, ${theme.color.surface})`:theme.color.neutral[50]};color:${({theme})=>theme.color.text};font-size:12.5px;line-height:1.45;`;
 
 export function TaskTimePanel({workItemId,realizedHours,canLogTime=true}:{workItemId:string;realizedHours:number;canLogTime?:boolean}){
@@ -49,6 +49,8 @@ export function TaskTimePanel({workItemId,realizedHours,canLogTime=true}:{workIt
   ]);};
   const toggle=useMutation({mutationFn:()=>running.data?.workItemId===workItemId?api.stopTimer(workItemId):api.startTimer(workItemId),onSettled:refresh});
   const add=useMutation({mutationFn:()=>api.createManualTimeEntry({workItemId,startedAt:new Date(manual.startedAt).toISOString(),endedAt:new Date(manual.endedAt).toISOString(),note:manual.note||undefined}),onSuccess:async()=>{setManual({...defaults,note:''});await refresh();}});
+  const errorId=`manual-time-error-${workItemId}`;
+  const invalid=add.error?{'aria-invalid':true,'aria-describedby':errorId}:{};
   const currentHere=running.data?.workItemId===workItemId;
   const anotherRunning=Boolean(running.data&&!currentHere);
   useEffect(()=>{
@@ -79,8 +81,8 @@ export function TaskTimePanel({workItemId,realizedHours,canLogTime=true}:{workIt
   return <div>
     <Actions>{(canLogTime||currentHere)&&<Button as={ActionButton} type="button" $running={currentHere} disabled={running.isLoading||running.isError} loading={toggle.isPending} loadingLabel={currentHere?'Parando cronômetro':'Iniciando cronômetro'} onClick={()=>toggle.mutate()}>{currentHere?<><Square size={11}/>Parar cronômetro</>:<><Play size={11}/>Iniciar cronômetro</>}</Button>}<Summary><Clock3 size={11}/> {realizedHours.toFixed(2)} h realizadas</Summary></Actions>
     <TimerStatus role="status" aria-live="polite" $active={currentHere}>{currentHere?`Cronômetro desta tarefa em andamento — ${formatSeconds(elapsed)} desde o início.`:anotherRunning?'Há um cronômetro em outra tarefa. Ao iniciar aqui, ele será encerrado automaticamente.':'Nenhum cronômetro ativo nesta sessão.'}</TimerStatus>
-    {canLogTime&&<Manual onSubmit={event=>{event.preventDefault();add.mutate();}}><label>Início<input aria-label="Início do apontamento" type="datetime-local" required value={manual.startedAt} onChange={event=>setManual({...manual,startedAt:event.target.value})}/></label><label>Fim<input aria-label="Fim do apontamento" type="datetime-local" required min={manual.startedAt} value={manual.endedAt} onChange={event=>setManual({...manual,endedAt:event.target.value})}/></label><input className="wide" maxLength={2000} placeholder="Observação do apontamento (opcional)" value={manual.note} onChange={event=>setManual({...manual,note:event.target.value})}/><Button as={ActionButton} type="submit" className="submit" loading={add.isPending} loadingLabel="Registrando apontamento"><Plus size={11}/>Registrar manualmente</Button></Manual>}
-    {(toggle.error||add.error||entries.error||running.error)&&<Error role="alert">{((toggle.error||add.error||entries.error||running.error) as Error).message}</Error>}
+    {(toggle.error||entries.error||running.error)&&<Error role="alert">{((toggle.error||entries.error||running.error) as Error).message}</Error>}
+    {canLogTime&&<Manual onSubmit={event=>{event.preventDefault();add.mutate();}}><label>Início<input aria-label="Início do apontamento" type="datetime-local" required value={manual.startedAt} {...invalid} onChange={event=>setManual({...manual,startedAt:event.target.value})}/></label><label>Fim<input aria-label="Fim do apontamento" type="datetime-local" required min={manual.startedAt} value={manual.endedAt} {...invalid} onChange={event=>setManual({...manual,endedAt:event.target.value})}/></label>{add.error&&<Error className="wide" id={errorId} role="alert">{(add.error as Error).message}</Error>}<input className="wide" maxLength={2000} placeholder="Observação do apontamento (opcional)" value={manual.note} onChange={event=>setManual({...manual,note:event.target.value})}/><Button as={ActionButton} type="submit" className="submit" loading={add.isPending} loadingLabel="Registrando apontamento"><Plus size={11}/>Registrar manualmente</Button></Manual>}
     <PeopleSummary aria-label="Tempo geral por responsável">
       <h3><Clock3 size={14}/>Tempo geral por responsável</h3>
       {timeByUser.map(person=><PersonRow key={person.userId}><div><strong>{person.name}</strong><p>Início: {formatDateTime(person.startedAt)} · {person.running?'Em andamento':`Fim: ${formatDateTime(person.endedAt!)}`}</p></div><strong className="total">{formatSeconds(person.totalSeconds)}</strong></PersonRow>)}
