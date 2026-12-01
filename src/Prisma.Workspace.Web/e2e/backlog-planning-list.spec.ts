@@ -125,5 +125,5 @@ test('Runrun 50577: horas de projeto arquivado saem de Meu Tempo e voltam ao res
       expect(await mine()).toBe(false);
       expect((await f.api(`/api/projects/${f.projectId}/reactivate`, 'POST')).status()).toBe(204);
       expect(await mine()).toBe(true);
-    }, 'Horas arquivadas');
+    }, 'Horas-arquivadas');
   });
