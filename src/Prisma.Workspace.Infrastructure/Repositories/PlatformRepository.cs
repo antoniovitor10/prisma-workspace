@@ -167,7 +167,7 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
                                select new GlobalSearchHit("users", identityUser.Id,
                                    identityUser.UserName ?? identityUser.Email ?? "Usuário",
                                    organizationMember.Role.ToString(),
-                                   "/settings/organization?member=" + identityUser.Id, null))
+                                   "/settings?member=" + identityUser.Id, null))
                 .Take(limitPerGroup).ToListAsync(cancellationToken);
             hits.AddRange(users);
 
@@ -213,11 +213,13 @@ public sealed class GlobalSearchRepository : IGlobalSearchRepository
             .OrderByDescending(x => x.UpdatedAt).Take(limitPerGroup)
             .Select(x => new GlobalSearchHit("requests", x.Id.ToString(), x.WorkItem.Title,
                 x.Protocol + " · " + x.TriageStatus,
-                externalOnly ? "/portal/" + x.ExternalPortal.PublicSlug + "/acompanhar"
-                    : "/requests?request=" + x.Id, x.UpdatedAt))
+                "/requests?request=" + x.Id, x.UpdatedAt))
             .ToListAsync(cancellationToken);
         hits.AddRange(requests);
-        return hits;
+        // O SQL Server devolve uniqueidentifier em maiúsculas; a API e as telas comparam em minúsculas.
+        return hits.Select(hit => hit.Kind == "users"
+            ? hit
+            : hit with { Id = hit.Id.ToLowerInvariant(), Path = hit.Path.ToLowerInvariant() }).ToList();
     }
 }
 
