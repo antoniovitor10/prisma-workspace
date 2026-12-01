@@ -67,6 +67,7 @@ import { useBacklogUrlState } from './useBacklogUrlState';
 import { useUrlDraft } from './useUrlDraft';
 import { subscribeBacklogScroll } from './BacklogScroll';
 import { ActionButton } from '../../components/ActionButton';
+import { useProjectAccess } from '../access/useAccess';
 
 const Page = styled.section`
   padding: 20px 28px 40px;
@@ -589,6 +590,8 @@ interface SortableWorkItemProps {
   onToggle: (itemId: string) => void;
   onOpen: (item: BacklogItem) => void;
   onCommit: (item: BacklogItem, patch: InlinePatch) => Promise<void>;
+  canEdit: boolean;
+  canPlan: boolean;
 }
 
 function SortableWorkItem({
@@ -609,8 +612,10 @@ function SortableWorkItem({
   onToggle,
   onOpen,
   onCommit,
+  canEdit,
+  canPlan,
 }: SortableWorkItemProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !canPlan });
   const [title, setTitle] = useState(item.title);
   const [points, setPoints] = useState(item.points?.toString() ?? '');
   const relations = getBacklogRelations(item);
@@ -656,7 +661,7 @@ function SortableWorkItem({
       $selected={selected}
       $blocked={relations.blocked}
     >
-      <DragHandle {...attributes} {...listeners} aria-label={`Mover ${item.title}`} title="Arrastar item">
+      <DragHandle {...attributes} {...listeners} disabled={!canPlan} aria-label={`Mover ${item.title}`} title="Arrastar item">
         <GripVertical size={14} />
       </DragHandle>
       <Selection title="Selecionar item">
@@ -670,6 +675,7 @@ function SortableWorkItem({
         <small>#{item.number ?? '—'} · {saving ? 'Salvando...' : item.boardName}<MethodStatusTag status={methodStatus} /></small>
         <input
           aria-label={`Título de ${item.title}`}
+          readOnly={!canEdit}
           value={title}
           maxLength={500}
           onChange={(event) => setTitle(event.target.value)}
@@ -684,6 +690,7 @@ function SortableWorkItem({
         <span>Prioridade</span>
         <select
           aria-label={`Prioridade de ${item.title}`}
+          disabled={!canEdit}
           value={item.priority}
           onChange={(event) => void onCommit(item, { priority: Number(event.target.value) })}
         >
@@ -694,6 +701,7 @@ function SortableWorkItem({
         <span>Pontos</span>
         <input
           aria-label={`Story points de ${item.title}`}
+          readOnly={!canEdit}
           type="number"
           min="0"
           step="1"
@@ -708,7 +716,7 @@ function SortableWorkItem({
         <select
           aria-label={`Épico de ${item.title}`}
           value={item.kind === 1 ? item.id : epicId}
-          disabled={item.kind === 1}
+          disabled={item.kind === 1 || !canEdit}
           onChange={(event) => void onCommit(item, {
             epicId: event.target.value || null,
             updateEpic: true,
@@ -782,6 +790,8 @@ interface BacklogSectionProps {
   onToggleAll: (itemIds: string[]) => void;
   onOpen: (item: BacklogItem) => void;
   onCommit: (item: BacklogItem, patch: InlinePatch) => Promise<void>;
+  canEdit: boolean;
+  canPlan: boolean;
   collapsedIds: Set<string>;
   onToggleCollapsed: (itemId: string) => void;
   matchedIds: Set<string>;
@@ -808,6 +818,8 @@ function BacklogSection({
   onToggleAll,
   onOpen,
   onCommit,
+  canEdit,
+  canPlan,
   collapsedIds,
   onToggleCollapsed,
   matchedIds,
@@ -871,6 +883,8 @@ function BacklogSection({
                   onToggle={onToggle}
                   onOpen={onOpen}
                   onCommit={onCommit}
+                  canEdit={canEdit}
+                  canPlan={canPlan}
                 />
               </div>
             );
@@ -890,6 +904,7 @@ type QuickForm = z.infer<typeof quickSchema>;
 interface BacklogPlannerProps { project: Omit<ProjectSummary, 'methodology'>; }
 
 export function BacklogPlanner({ project }: BacklogPlannerProps) {
+  const can = useProjectAccess(project.id);
   const queryClient = useQueryClient();
   const location = useLocation();
   const showPoints = true;
@@ -1073,7 +1088,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
   };
 
   const handleDragEnd = async ({ active, over }: DragEndEvent) => {
-    if (!over) return;
+    if (!over || !can.canScheduleSprint) return;
     const activeItem = items.find((item) => item.id === active.id);
     if (!activeItem) return;
     const overItem = items.find((item) => item.id === over.id);
@@ -1091,7 +1106,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
       return;
     }
 
-    if (!activeItem.sprintId && overItem && !overItem.sprintId) {
+    if (can.canPlanBacklog && !activeItem.sprintId && overItem && !overItem.sprintId) {
       if (groupBy !== 'none') {
         setError('Desative o agrupamento para priorizar por arraste.');
         return;
@@ -1184,11 +1199,11 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
         <div><h2>Planejamento do backlog</h2><p>{backlogItems.length} itens visíveis{showPoints?` · ${backlogPoints} pontos não planejados`:''}</p></div>
         <ToolbarActions>
           <SearchBox><Search size={14} /><input aria-label="Pesquisar backlog" placeholder="Número, título, quadro ou solicitante" value={searchField.value} onChange={(event) => searchField.change(event.target.value)} onBlur={searchField.flush} /></SearchBox>
-          <Button onClick={() => setShowQuickAdd((current) => !current)}><Plus size={14} />Novo item</Button>
+          {can.canCreateTasks && <Button onClick={() => setShowQuickAdd((current) => !current)}><Plus size={14} />Novo item</Button>}
         </ToolbarActions>
       </Toolbar>
 
-      {showQuickAdd && (
+      {showQuickAdd && can.canCreateTasks && (
         <QuickAdd onSubmit={handleSubmit(createItem)}>
           <WorkItemKindSelector
             ariaLabel="Tipo de item"
@@ -1230,7 +1245,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
         </>}
       </FilterBar>
 
-      {selectedIds.size > 0 && (
+      {selectedIds.size > 0 && can.canScheduleSprint && (
         <BulkBar>
           <strong>{selectedIds.size} item(ns) selecionado(s)</strong>
           <select aria-label="Sprint para ação em massa" value={selectedSprintId} onChange={(event) => setSelectedSprintId(event.target.value)}>
@@ -1267,6 +1282,8 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
             onToggleAll={toggleAll}
             onOpen={openItem}
             onCommit={commitItem}
+            canEdit={can.canPlanBacklog}
+            canPlan={can.canScheduleSprint}
             collapsedIds={new Set<string>()}
             onToggleCollapsed={toggleCollapsed}
             matchedIds={matchedIds}
@@ -1289,7 +1306,7 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
           <BacklogSection
             id="backlog-drop"
             title="Product backlog"
-            subtitle={groupBy === 'none' ? 'Arraste para priorizar ou planejar na sprint' : 'Agrupado; desative o agrupamento para priorizar'}
+            subtitle={can.isLoaded && !can.canPlanBacklog ? 'Ordem definida por quem planeja o projeto' : groupBy === 'none' ? 'Arraste para priorizar ou planejar na sprint' : 'Agrupado; desative o agrupamento para priorizar'}
             items={backlogItems}
             allItems={items}
             epics={epics}
@@ -1302,6 +1319,8 @@ export function BacklogPlanner({ project }: BacklogPlannerProps) {
             onToggleAll={toggleAll}
             onOpen={openItem}
             onCommit={commitItem}
+            canEdit={can.canPlanBacklog}
+            canPlan={can.canScheduleSprint}
             collapsedIds={filterActive ? new Set<string>() : collapsedIds}
             onToggleCollapsed={toggleCollapsed}
             matchedIds={matchedIds}

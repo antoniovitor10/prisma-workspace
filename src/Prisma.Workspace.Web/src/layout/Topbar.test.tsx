@@ -127,7 +127,7 @@ describe('Topbar', () => {
   });
 
   it('exibe a navegação principal e os controles globais no cabeçalho', async () => {
-    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [] });
+    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [], canCreateTasks: true });
     renderTopbar();
 
     // D88: a navegação global voltou ao cabeçalho; a lateral é só contexto de projeto.
@@ -176,7 +176,7 @@ describe('Topbar', () => {
   });
 
   it('esconde o seletor de organização quando existe apenas uma', async () => {
-    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [] });
+    vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [], canCreateTasks: true });
     renderTopbar(['/home'], organizations[0], [organizations[0]]);
 
     expect(await screen.findByRole('button', { name: 'Novo item' })).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('Topbar', () => {
 });
 
 it('fecha o menu Novo item por Escape e devolve foco ao acionador', async () => {
-  vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [] });
+  vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 1, allowedPermissions: [], canCreateTasks: true });
   renderTopbar();
   const trigger = await screen.findByRole('button', { name: 'Novo item' });
   fireEvent.click(trigger);
@@ -223,4 +223,12 @@ it('avisa as outras telas quando o cronômetro é parado no topo', async () => {
   await waitFor(() => expect(stop).toHaveBeenCalledWith('item-1'));
   await waitFor(() => expect(changed).toHaveBeenCalled());
   window.removeEventListener('timer-change', changed);
+});
+
+it('esconde Novo item de quem não pode criar', async () => {
+  vi.spyOn(api, 'getOrganizationAccess').mockResolvedValue({ role: 10, allowedPermissions: [1, 10], canCreateTasks: false });
+  renderTopbar();
+  // Equipes só entra no menu depois que a permissão chega.
+  expect((await screen.findAllByText('Equipes')).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: 'Novo item', hidden: true })).not.toBeInTheDocument();
 });

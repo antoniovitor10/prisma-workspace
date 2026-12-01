@@ -95,6 +95,7 @@ import { MyTimeDialog } from '../features/time/MyTimeDialog';
 import { FavoriteBoardButton } from '../features/board/FavoriteBoardButton';
 import { recordBoardOpened } from '../features/board/boardPreferences';
 import { ActionButton } from '../components/ActionButton';
+import { useProjectAccess } from '../features/access/useAccess';
 
 
 
@@ -304,6 +305,8 @@ export const Kanban: React.FC = () => {
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   // HU-0007: botão Abrir PR nos cards do método (uma leitura de permissão por projeto, só quando há branch vinculada).
   const pullRequestProjectId = urlProjectId ?? boards.find(board => board.id === selectedBoardId)?.projectId ?? null;
+  const can = useProjectAccess(pullRequestProjectId);
+  const canBulk = can.canMoveTasks || can.canEditTasks || can.canAssign;
   const canOpenPullRequests = useCanOpenPullRequests(pullRequestProjectId, workItems.some(item => Boolean(item.git?.linkId)));
   const [pullRequestDialog, setPullRequestDialog] = useState<{ task: PullRequestTask; source: PullRequestSource } | null>(null);
   const [boardDataStatus, setBoardDataStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -1180,7 +1183,7 @@ export const Kanban: React.FC = () => {
 
             {canRenderBoard && <FavoriteBoardButton boardId={selectedBoardId} />}
 
-            <ToolbarButton onClick={() => {
+            {can.canManageBoards && <ToolbarButton onClick={() => {
               setShowBoardModal(true);
               setNewBoardName('');
               setCreateBoardError('');
@@ -1188,9 +1191,9 @@ export const Kanban: React.FC = () => {
             }}>
               <FolderPlus size={16} />
               <span>Novo Quadro</span>
-            </ToolbarButton>
+            </ToolbarButton>}
 
-            {canRenderBoard && visibleBoards.length > 1 && selectedBoardId && (
+            {can.canDeleteBoards && canRenderBoard && visibleBoards.length > 1 && selectedBoardId && (
               <ToolbarButton
                 onClick={() => {
                   const others = visibleBoards.filter(b => b.id !== selectedBoardId);
@@ -1224,15 +1227,15 @@ export const Kanban: React.FC = () => {
                   >{label}</ViewSwitcherButton>
                 ))}
               </ViewSwitcher>
-              <ToolbarButton disabled={stageOrderPending} onClick={() => setShowStageModal(true)}>
+              {can.canManageBoards && <ToolbarButton disabled={stageOrderPending} onClick={() => setShowStageModal(true)}>
                 <Plus size={16} />
                 <span>Nova Coluna</span>
-              </ToolbarButton>
+              </ToolbarButton>}
             </BoardActions>
           )}
         </BoardHeader>
         {canRenderBoard && boardView === 'kanban' && (
-          <BoardHelp>Arraste cartões entre colunas e o título de uma coluna para reordená-la. Os botões ao lado também movem colunas pelo teclado. Use o seletor no cabeçalho de cada coluna para ordenar somente aquela coluna; a ordem manual é a padrão compartilhada.</BoardHelp>
+          <BoardHelp>{!can.isLoaded ? null : !can.canMoveTasks ? 'Você está vendo este quadro em modo de leitura.' : !can.canManageBoards ? 'Arraste cartões entre colunas. Use o seletor no cabeçalho de cada coluna para ordenar somente aquela coluna; a ordem manual é a padrão compartilhada.' : <>Arraste cartões entre colunas e o título de uma coluna para reordená-la. Os botões ao lado também movem colunas pelo teclado. Use o seletor no cabeçalho de cada coluna para ordenar somente aquela coluna; a ordem manual é a padrão compartilhada.</>}</BoardHelp>
         )}
 
         {canRenderBoard && boardView !== 'dashboard' && (
@@ -1255,13 +1258,14 @@ export const Kanban: React.FC = () => {
             onReset={() => { setFilters(defaultKanbanFilters); setGroupBy('none'); setCardSort('position'); setColumnSorts({}); }}
             cardSettings={cardSettings}
             onCardSettings={setCardSettings}
-            onSaveCardSettings={saveCardView}
+            onSaveCardSettings={can.canManageBoards ? saveCardView : undefined}
             showPoints={showStoryPoints}
           />
         )}
 
-        {canRenderBoard && (boardView === 'kanban' || boardView === 'lista') && (
+        {canBulk && canRenderBoard && (boardView === 'kanban' || boardView === 'lista') && (
           <KanbanBulkToolbar
+            can={can}
             selectedCount={selectedItemIds.size}
             visibleCount={visibleWorkItems.length}
             allVisibleSelected={allVisibleSelected}
@@ -1340,14 +1344,14 @@ export const Kanban: React.FC = () => {
                       return (
                         <tr key={item.id} onClick={() => handleCardClick(item)} style={{ cursor: 'pointer', background: selectedItemIds.has(item.id) ? '#E8F3FF' : late ? '#FDEEEE' : undefined, borderBottom: '1px solid #EDF2F7' }}>
                           <td style={{padding:'10px 12px'}}>
-                            <input
+                            {canBulk && <input
                               type="checkbox"
                               checked={selectedItemIds.has(item.id)}
                               aria-label={`Selecionar #${item.number ?? ''} ${item.title}`}
                               onClick={event=>event.stopPropagation()}
                               onChange={()=>toggleItemSelection(item.id)}
                               style={{width:15,height:15,accentColor:'#1E7BD7'}}
-                            />
+                            />}
                           </td>
                           <td style={{ padding: '10px 12px', fontSize: 15, fontWeight: 600, color: '#1D2D3E' }}>
                             {item.taskTypeName && <span style={{ fontSize: 13, fontWeight: 700, padding: '1px 6px', borderRadius: 3, color: '#fff', background: item.taskTypeColor || '#1E7BD7', marginRight: 8 }}>{item.taskTypeName}</span>}
@@ -1388,7 +1392,7 @@ export const Kanban: React.FC = () => {
                         data-stage-drag-handle={stage.id}
                         $isColumnDragging={draggedStageId === stage.id}
                         title="Arraste o título para reordenar. Os botões ao lado permitem mover pelo teclado."
-                        onPointerDown={event => handleStagePointerDown(event, stage.id)}
+                        onPointerDown={event => { if (can.canManageBoards) handleStagePointerDown(event, stage.id); }}
                         onPointerMove={handleStagePointerMove}
                         onPointerUp={handleStagePointerUp}
                         onPointerCancel={handleStagePointerCancel}
@@ -1396,6 +1400,7 @@ export const Kanban: React.FC = () => {
                       ><span style={{ color: stage.statusColor || '#64748B', marginRight: 6 }}>●</span>{stage.name}</ColumnTitle>
                       <ColumnHeaderActions>
                         <CardCount>{itemsInStage.length}</CardCount>
+                        {can.canManageBoards && <>
                         <ColumnActionButton
                           type="button"
                           title={`Editar coluna ${stage.name}`}
@@ -1405,7 +1410,7 @@ export const Kanban: React.FC = () => {
                         >
                           <Pencil size={13} />
                         </ColumnActionButton>
-                        <ColumnActionButton
+                        {can.canDeleteBoards && <ColumnActionButton
                           type="button"
                           $danger
                           title={`Excluir coluna ${stage.name}`}
@@ -1414,7 +1419,7 @@ export const Kanban: React.FC = () => {
                           onClick={() => handleOpenEditStage(stage)}
                         >
                           <Trash2 size={13} />
-                        </ColumnActionButton>
+                        </ColumnActionButton>}
                         <ColumnActionButton
                           as={ActionButton}
                           type="button"
@@ -1437,6 +1442,7 @@ export const Kanban: React.FC = () => {
                         >
                           <ChevronRight size={14} />
                         </ColumnActionButton>
+                        </>}
                       </ColumnHeaderActions>
                     </ColumnHeaderMain>
                     <ColumnSortControl>
@@ -1469,7 +1475,7 @@ export const Kanban: React.FC = () => {
                         $priority={item.priority}
                         $late={!!item.dueDate && item.dueDate < todayStr()}
                         onClick={() => handleCardClick(item)}
-                        onPointerDown={event => handleCardPointerDown(event, item)}
+                        onPointerDown={event => { if (can.canMoveTasks) handleCardPointerDown(event, item); }}
                         onPointerMove={handleCardPointerMove}
                         onPointerUp={handleCardPointerUp}
                         onPointerCancel={handleCardPointerCancel}
@@ -1477,7 +1483,7 @@ export const Kanban: React.FC = () => {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                           <div style={{display:'flex',alignItems:'center',gap:7}}>
-                            <input
+                            {canBulk && <input
                               type="checkbox"
                               checked={selectedItemIds.has(item.id)}
                               aria-label={`Selecionar #${item.number ?? ''} ${item.title}`}
@@ -1485,7 +1491,7 @@ export const Kanban: React.FC = () => {
                               onClick={event=>event.stopPropagation()}
                               onChange={()=>toggleItemSelection(item.id)}
                               style={{width:15,height:15,accentColor:'#1E7BD7'}}
-                            />
+                            />}
                             {cardSettings.showPriority && <Tag $priority={item.priority}>
                               {item.priority === 3 ? 'Crítica' : item.priority === 2 ? 'Alta' : item.priority === 1 ? 'Média' : 'Baixa'}
                             </Tag>}
@@ -1592,7 +1598,7 @@ export const Kanban: React.FC = () => {
                         </CardMeta>
 
                         <CardActions>
-                          <div style={{ display: 'flex', gap: 4 }}>
+                          {can.canMoveTasks && <div style={{ display: 'flex', gap: 4 }}>
                             <ActionIcon
                               as={ActionButton}
                               aria-label="Mover tarefa para a coluna anterior"
@@ -1619,9 +1625,9 @@ export const Kanban: React.FC = () => {
                             >
                               <ChevronRight size={16} />
                             </ActionIcon>
-                          </div>
+                          </div>}
 
-                          <ActionIcon
+                          {(can.canLogTime || runningItemId === item.id) && <ActionIcon
                             as={ActionButton}
                             aria-label={runningItemId === item.id ? 'Parar cronômetro da tarefa' : 'Iniciar cronômetro da tarefa'}
                             title={runningItemId === item.id ? 'Parar cronômetro' : 'Iniciar cronômetro'}
@@ -1633,13 +1639,13 @@ export const Kanban: React.FC = () => {
                             }}
                           >
                             {runningItemId === item.id ? <Square size={16} fill="#EF4444" /> : <PlayIcon size={16} />}
-                          </ActionIcon>
+                          </ActionIcon>}
                         </CardActions>
                       </Card>
                       </Fragment>
                     ))}
 
-                    <AddCardButton
+                    {can.canCreateTasks && <AddCardButton
                       onClick={() => {
                         setTargetStageIdForNewItem(stage.id);
                         setShowItemModal(true);
@@ -1647,7 +1653,7 @@ export const Kanban: React.FC = () => {
                     >
                       <Plus size={14} />
                       <span>Novo Card</span>
-                    </AddCardButton>
+                    </AddCardButton>}
                   </CardList>
                 </Column>
               );

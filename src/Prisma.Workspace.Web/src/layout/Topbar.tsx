@@ -26,6 +26,7 @@ import { NotificationCenter } from '../features/notifications/NotificationCenter
 import { useOrganization, type OrganizationSummary } from '../features/organizations/OrganizationState';
 import { NewOrganizationDialog } from '../features/organizations/NewOrganizationDialog';
 import { visibleNavEntries } from './navigation';
+import { useOrganizationAccess, useProjectAccess } from '../features/access/useAccess';
 import { previewMode } from '../preview';
 import { api } from '../services/api';
 import { useThemeMode } from '../styles/ThemeMode';
@@ -512,6 +513,10 @@ export function Topbar() {
   const navItems = visibleNavEntries({ role, allowed });
 
   const currentProjectId = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
+  // Perfil geral permite criar e, dentro de um projeto, o papel nele também.
+  const organizationAccess = useOrganizationAccess();
+  const projectAccess = useProjectAccess(currentProjectId);
+  const canCreateItem = organizationAccess.canCreateTasks && (!currentProjectId || projectAccess.canCreateTasks);
 
   /* timer */
   const { timer, elapsed, stopTimer } = useActiveTimer();
@@ -686,7 +691,7 @@ export function Topbar() {
         )}
 
         {/* novo item */}
-        <CreateWrap ref={createRef}>
+        {canCreateItem && <CreateWrap ref={createRef}>
           <Primary
             aria-label="Novo item"
             aria-expanded={kindMenuOpen}
@@ -721,7 +726,7 @@ export function Topbar() {
               })}
             </CreateKindDropdown>
           )}
-        </CreateWrap>
+        </CreateWrap>}
 
         {/* notifications */}
         <NotificationCenter />
@@ -844,7 +849,8 @@ export function Topbar() {
         open={searchOpen}
         currentProjectId={currentProjectId}
         onOpenChange={setSearchOpen}
-        onCreateTask={() => setCreateOpen(true)}
+        onCreateTask={canCreateItem ? () => setCreateOpen(true) : undefined}
+        canCreateProject={organizationAccess.canCreate}
       />
       <QuickCreateDialog
         open={createOpen}

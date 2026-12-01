@@ -14,6 +14,7 @@ import { api } from '../services/api';
 import { DependencyAutocomplete, type DependencyWorkItemOption } from '../features/task/DependencyAutocomplete';
 import type { ProjectSummary } from './Projects';
 import { ActionButton } from '../components/ActionButton';
+import { useProjectAccess } from '../features/access/useAccess';
 import { enqueueWikiWrite } from '../utils/wikiWriteQueue';
 
 interface WikiNode { id: string; parentPageId: string | null; title: string; position: number; updatedAt: string; lockedByOther: boolean; }
@@ -210,6 +211,7 @@ export function ProjectWiki() {
     gcTime: 0,
   });
 
+  const access = useProjectAccess(project.id);
   const createPage = useMutation({
     mutationFn: (parentPageId: string | null) => api.createWikiPage(project.id, parentPageId, 'Nova página'),
     onSuccess: async (page: WikiPage) => {
@@ -237,8 +239,8 @@ export function ProjectWiki() {
             </span>
             <span className="title">{node.title}</span>
             {node.lockedByOther && <Lock size={11} />}
-            <span className="act" title="Nova subpágina" onClick={(event) => { event.stopPropagation(); createPage.mutate(node.id); setExpanded((c) => new Set(c).add(node.id)); }}><Plus size={13} /></span>
-            <span className="act" title="Excluir" onClick={(event) => { event.stopPropagation(); if (confirm(`Mover "${node.title}" e subpáginas para a lixeira?`)) deletePage.mutate(node.id); }}><Trash2 size={12} /></span>
+            {access.canEditWiki && <><span className="act" title="Nova subpágina" onClick={(event) => { event.stopPropagation(); createPage.mutate(node.id); setExpanded((c) => new Set(c).add(node.id)); }}><Plus size={13} /></span>
+            <span className="act" title="Excluir" onClick={(event) => { event.stopPropagation(); if (confirm(`Mover "${node.title}" e subpáginas para a lixeira?`)) deletePage.mutate(node.id); }}><Trash2 size={12} /></span></>}
           </Row>
           {isOpen && renderNodes(node.id, depth + 1)}
         </div>
@@ -251,7 +253,7 @@ export function ProjectWiki() {
         <header>
           <FileText size={15} />
           <strong>Wiki</strong>
-          <NewBtn as={ActionButton} loading={createPage.isPending && createPage.variables === null} loadingLabel="Criando página" onClick={() => createPage.mutate(null)}><Plus size={12} />Página</NewBtn>
+          {access.canEditWiki && <NewBtn as={ActionButton} loading={createPage.isPending && createPage.variables === null} loadingLabel="Criando página" onClick={() => createPage.mutate(null)}><Plus size={12} />Página</NewBtn>}
         </header>
         <Tree>
           {treeQuery.isLoading ? <Row $depth={0}>Carregando...</Row>
@@ -260,7 +262,7 @@ export function ProjectWiki() {
         </Tree>
       </Side>
       <Main>
-        {!selectedId ? <Empty><FileText size={22} /><div>Selecione uma página ou crie a primeira.</div></Empty>
+        {!selectedId ? <Empty><FileText size={22} /><div>{access.canEditWiki ? 'Selecione uma página ou crie a primeira.' : 'Selecione uma página.'}</div></Empty>
           : pageQuery.data ? <WikiEditor key={pageQuery.data.id} projectId={project.id} page={pageQuery.data} />
           : <Empty>Carregando página...</Empty>}
       </Main>

@@ -13,6 +13,9 @@ import { Page as BasePage } from '../components/PageLayout';
 import { MethodSettingsPanel } from '../features/method-git/MethodSettingsPanel';
 import { ActionButton } from '../components/ActionButton';
 import { HelpButton } from '../features/help/HelpPanel';
+import { EditGate } from '../features/access/EditGate';
+import { projectRoleOptions, projectRoles } from '../features/access/roles';
+import { useProjectAccess } from '../features/access/useAccess';
 
 interface OrganizationMember { userId: string; name: string; role: number; isActive: boolean; }
 interface TeamSummary { id: string; name: string; }
@@ -91,8 +94,8 @@ const categorias: readonly [string, string, LucideIcon][] = [
 const chavesValidas = new Set(categorias.map(([chave])=>chave));
 
 const statusOptions = [[1,'Planejamento'],[2,'Ativo'],[3,'Pausado'],[4,'Concluído'],[5,'Cancelado']] as const;
-const projectRoles = [[1,'Visualizador'],[2,'Membro'],[3,'Scrum Master'],[4,'Product Owner'],[5,'Administrador']] as const;
-const organizationAdminRoleLabels = new Map([[1,'Administrador'],[2,'Gestor'],[3,'Gerente de projetos']]);
+// Só o Administrador da organização não é limitado pelo papel no projeto.
+const unlimitedRoleLabels = new Map([[1,'Administrador']]);
 const fieldTypes = [[1,'Texto'],[2,'Número'],[3,'Data'],[4,'Sim/não'],[5,'Seleção'],[6,'Seleção múltipla'],[7,'Texto longo'],[8,'Percentual'],[9,'Data e hora'],[10,'Usuário'],[11,'Equipe'],[12,'URL']] as const;
 
 export function ProjectSettings() {
@@ -131,6 +134,7 @@ export function ProjectSettings() {
   const historyQuery = useQuery<ProjectHistory[]>({queryKey:['project-history',project.id],queryFn:()=>api.getProjectHistory(project.id),enabled:!previewMode});
   const organizationMembers = useMemo(()=>new Map(membersQuery.data?.map(item=>[item.userId,item])??[]),[membersQuery.data]);
   const memberNames = useMemo(()=>new Map(membersQuery.data?.map(item=>[item.userId,item.name])??[]),[membersQuery.data]);
+  const access = useProjectAccess(project.id);
   const [actionError,setActionError] = useState('');
   const clearActionError = () => setActionError('');
   const reportActionError = (error: unknown) => setActionError(error instanceof Error && error.message ? error.message : 'Não foi possível concluir a alteração. Tente novamente.');
@@ -206,7 +210,7 @@ export function ProjectSettings() {
     </div>}
     {secao==='geral'&&<>
     <Section><header><FolderCog size={16}/><h2>Dados do projeto</h2>{savedAt&&<small>Salvo às {savedAt}</small>}</header>
-      <Form onSubmit={submit}>
+      <EditGate allowed={access.canManageProject}><Form onSubmit={submit}>
         <label className="wide">Nome<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
         <label className="wide">Descrição<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         <label>Responsável<select aria-label="Responsável" required value={form.ownerId} onChange={e=>setForm({...form,ownerId:e.target.value})}><option value="">Selecione...</option>{membersQuery.data?.filter(item=>item.isActive).map(item=><option key={item.userId} value={item.userId}>{item.name}</option>)}</select></label>
@@ -218,38 +222,38 @@ export function ProjectSettings() {
         <label>Data de início<input type="date" value={form.startDate} onChange={e=>setForm({...form,startDate:e.target.value})}/></label>
         <label>Prazo<input type="date" min={form.startDate||undefined} value={form.dueDate} onChange={e=>setForm({...form,dueDate:e.target.value})}/></label>
         <footer>{save.error&&<small>{(save.error as Error).message}</small>}<Button as={ActionButton} type="submit" disabled={!form.ownerId||!form.nature||!form.workType} loading={save.isPending} loadingLabel="Salvando alterações"><Check size={13}/>Salvar alterações</Button></footer>
-      </Form>
+      </Form></EditGate>
     </Section>
-    <Section><header><Archive size={16}/><h2>Ciclo de vida</h2></header><div style={{padding:17}}><p style={{fontSize:13.5,color:'#64748b',lineHeight:1.6,marginBottom:14}}>Arquivar preserva tarefas, horas, sprints e histórico. O projeto pode ser reativado depois.</p>{project.isArchived?<Button as={ActionButton} loading={lifecycle.isPending} loadingLabel="Reativando projeto" onClick={()=>lifecycle.mutate(false)}><RotateCcw size={13}/>Reativar projeto</Button>:<Button as={ActionButton} $danger loading={lifecycle.isPending} loadingLabel="Arquivando projeto" onClick={()=>lifecycle.mutate(true)}><Archive size={13}/>Arquivar projeto</Button>}</div></Section>
+    <Section><header><Archive size={16}/><h2>Ciclo de vida</h2></header><div style={{padding:17}}><p style={{fontSize:13.5,color:'#64748b',lineHeight:1.6,marginBottom:14}}>Arquivar preserva tarefas, horas, sprints e histórico. O projeto pode ser reativado depois.</p><EditGate allowed={access.canArchiveProject}>{project.isArchived?<Button as={ActionButton} loading={lifecycle.isPending} loadingLabel="Reativando projeto" onClick={()=>lifecycle.mutate(false)}><RotateCcw size={13}/>Reativar projeto</Button>:<Button as={ActionButton} $danger loading={lifecycle.isPending} loadingLabel="Arquivando projeto" onClick={()=>lifecycle.mutate(true)}><Archive size={13}/>Arquivar projeto</Button>}</EditGate></div></Section>
     </>}
 
     {secao==='pessoas'&&<>
-    <Wide><header><Users size={16}/><h2>Membros e papéis</h2><HelpButton target="projectPeople" label="Ajuda sobre acesso ao projeto" /><small>{project.members?.length??0} pessoa(s)</small></header><List>{project.members?.map(item=>{
+    <Wide><header><Users size={16}/><h2>Membros e papéis</h2><HelpButton target="projectPeople" label="Ajuda sobre acesso ao projeto" /><small>{project.members?.length??0} pessoa(s)</small></header><EditGate allowed={access.canManageProject}><List>{project.members?.map(item=>{
       const name=memberNames.get(item.userId)??item.userId;
       const organizationRole=organizationMembers.get(item.userId)?.role;
-      const inheritedAdminLabel=organizationRole?organizationAdminRoleLabels.get(organizationRole):undefined;
+      const inheritedAdminLabel=organizationRole?unlimitedRoleLabels.get(organizationRole):undefined;
       const isOwner=item.userId===project.ownerId;
       return <Row key={item.userId}><div><strong>{name}</strong><small>{isOwner?'Responsável principal':inheritedAdminLabel?`Acesso administrativo herdado do perfil ${inheritedAdminLabel}`:'Membro do projeto'}</small></div><MemberActions>
-        {isOwner?<EffectiveRole title="O responsável principal sempre administra o projeto"><ShieldCheck size={13}/>Administrador <small>responsável</small></EffectiveRole>
+        {isOwner?<EffectiveRole title="O responsável principal é Gestor no projeto, dentro do que o perfil geral permite"><ShieldCheck size={13}/>Gestor <small>responsável</small></EffectiveRole>
           :inheritedAdminLabel?<EffectiveRole title={`O perfil ${inheritedAdminLabel} da organização concede administração do projeto`}><ShieldCheck size={13}/>Administrador <small>pela organização</small></EffectiveRole>
-          :<select aria-label={`Papel de ${name}`} disabled={saveMember.isPending} aria-busy={saveMember.isPending&&saveMember.variables?.userId===item.userId} value={item.role} onChange={e=>saveMember.mutate({userId:item.userId,role:Number(e.target.value)})}>{projectRoles.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>}
+          :<select aria-label={`Papel de ${name}`} disabled={saveMember.isPending} aria-busy={saveMember.isPending&&saveMember.variables?.userId===item.userId} value={item.role} onChange={e=>saveMember.mutate({userId:item.userId,role:Number(e.target.value)})}>{projectRoleOptions(item.role).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>}
         {!isOwner&&<Button as={ActionButton} $danger disabled={removeMember.isPending&&removeMember.variables!==item.userId} loading={removeMember.isPending&&removeMember.variables===item.userId} loadingLabel={`Removendo ${name}`} aria-label={`Remover ${name}`} onClick={()=>removeMember.mutate(item.userId)}><Trash2 size={12}/></Button>}
       </MemberActions></Row>;
-    })}{!project.members?.length&&<Empty>Nenhum membro adicional.</Empty>}</List><InlineForm onSubmit={submitMember}><select aria-label="Adicionar membro" required value={member.userId} onChange={e=>setMember({...member,userId:e.target.value})}><option value="">Adicionar membro...</option>{membersQuery.data?.filter(item=>item.isActive&&!project.members?.some(current=>current.userId===item.userId)).map(item=><option key={item.userId} value={item.userId}>{item.name}</option>)}</select><select aria-label="Papel do novo membro" value={member.role} onChange={e=>setMember({...member,role:Number(e.target.value)})}>{projectRoles.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><Button as={ActionButton} type="submit" loading={saveMember.isPending&&!project.members?.some(current=>current.userId===saveMember.variables?.userId)} loadingLabel="Adicionando membro"><UserPlus size={13}/>Adicionar</Button></InlineForm>{memberFeedback&&<ActionSuccess role="status" aria-live="polite">{memberFeedback}</ActionSuccess>}</Wide>
-    <Section><header><Users size={16}/><h2>Equipes</h2><small>Salvo automaticamente ao marcar</small></header><List>{teamsQuery.data?.map(team=>{const on=project.teams.some(item=>item.id===team.id);return <Row key={team.id}><div><strong>{team.name}</strong><small>{on?'Associada ao projeto':'Disponível'}</small></div><label style={{fontSize:13}}><input type="checkbox" checked={on} onChange={e=>setTeam.mutate({teamId:team.id,on:e.target.checked})}/>Usar no projeto</label></Row>})}</List></Section>
+    })}{!project.members?.length&&<Empty>Nenhum membro adicional.</Empty>}</List><InlineForm onSubmit={submitMember}><select aria-label="Adicionar membro" required value={member.userId} onChange={e=>setMember({...member,userId:e.target.value})}><option value="">Adicionar membro...</option>{membersQuery.data?.filter(item=>item.isActive&&!project.members?.some(current=>current.userId===item.userId)).map(item=><option key={item.userId} value={item.userId}>{item.name}</option>)}</select><select aria-label="Papel do novo membro" value={member.role} onChange={e=>setMember({...member,role:Number(e.target.value)})}>{projectRoles.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><Button as={ActionButton} type="submit" loading={saveMember.isPending&&!project.members?.some(current=>current.userId===saveMember.variables?.userId)} loadingLabel="Adicionando membro"><UserPlus size={13}/>Adicionar</Button></InlineForm>{memberFeedback&&<ActionSuccess role="status" aria-live="polite">{memberFeedback}</ActionSuccess>}</EditGate></Wide>
+    <Section><header><Users size={16}/><h2>Equipes</h2><small>Salvo automaticamente ao marcar</small></header><EditGate allowed={access.canManageProject}><List>{teamsQuery.data?.map(team=>{const on=project.teams.some(item=>item.id===team.id);return <Row key={team.id}><div><strong>{team.name}</strong><small>{on?'Associada ao projeto':'Disponível'}</small></div><label style={{fontSize:13}}><input type="checkbox" checked={on} onChange={e=>setTeam.mutate({teamId:team.id,on:e.target.checked})}/>Usar no projeto</label></Row>})}</List></EditGate></Section>
     </>}
 
-    {secao==='classificacao'&&<>
+    {secao==='classificacao'&&<EditGate allowed={access.canManageProject}>
     <Section><header><Tags size={16}/><h2>Etiquetas do projeto</h2></header><Chips>{tagsQuery.data?.map(tag=><Chip type="button" key={tag.id} $on={form.tagIds.includes(tag.id)} $color={tag.color} onClick={()=>setForm({...form,tagIds:form.tagIds.includes(tag.id)?form.tagIds.filter(id=>id!==tag.id):[...form.tagIds,tag.id]})}>{tag.name}</Chip>)}</Chips><Empty>As etiquetas selecionadas são salvas junto com os dados gerais.</Empty></Section>
     <Section><header><Plus size={16}/><h2>Campos personalizados</h2></header><List>{project.customFields?.filter(item=>item.isActive).map(item=><Row key={item.id}><div><strong>{item.name}</strong><small>{fieldTypes.find(([id])=>id===item.type)?.[1]}{item.isRequired?' · obrigatório':''}</small></div><Button as={ActionButton} $danger aria-label="Desativar campo" loading={disableField.isPending&&disableField.variables===item.id} loadingLabel={`Desativando ${item.name}`} onClick={()=>disableField.mutate(item.id)}><Trash2 size={12}/></Button></Row>)}{!project.customFields?.some(item=>item.isActive)&&<Empty>Nenhum campo personalizado.</Empty>}</List><InlineForm onSubmit={submitField}><input required placeholder="Nome do campo" value={field.name} onChange={e=>setField({...field,name:e.target.value})}/><select aria-label="Tipo do campo personalizado" value={field.type} onChange={e=>setField({...field,type:Number(e.target.value)})}>{fieldTypes.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>{(field.type===5||field.type===6)&&<input required placeholder="Opções separadas por vírgula" value={field.options} onChange={e=>setField({...field,options:e.target.value})}/>}<CheckboxLabel><input type="checkbox" checked={field.isRequired} onChange={e=>setField({...field,isRequired:e.target.checked})}/>Obrigatório</CheckboxLabel><Button as={ActionButton} type="submit" loading={saveField.isPending} loadingLabel="Criando campo"><Plus size={13}/>Criar</Button></InlineForm></Section>
-    </>}
+    </EditGate>}
 
     {secao==='fluxo'&&<>
     <Wide><header><Route size={16}/><h2>Colunas dos quadros</h2></header><SectionBody><p>Cada quadro possui suas próprias colunas. Abra o Kanban para criar, editar, ordenar ou excluir uma coluna.</p><Button as={Link} $secondary to={`/projects/${project.id}/boards`}>Configurar colunas no Kanban</Button></SectionBody></Wide>
     </>}
 
     {secao==='portal'&&<>
-    <ExternalPortalSettings project={project}/>
+    <EditGate allowed={access.canManageProject}><ExternalPortalSettings project={project}/></EditGate>
     </>}
 
     {secao==='historico'&&<>

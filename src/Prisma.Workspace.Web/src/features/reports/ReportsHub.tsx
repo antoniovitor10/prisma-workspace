@@ -17,6 +17,7 @@ import { exportNodeToPdf } from './reportExport';
 import { exportHoursReportPdf } from './hoursPdf';
 import { HoursReport } from './HoursReport';
 import { useOrganization } from '../organizations/OrganizationState';
+import { useOrganizationAccess, useProjectAccess } from '../access/useAccess';
 
 const ExportBar = styled.div`
   display: flex;
@@ -181,7 +182,7 @@ function CustomFieldsView({ report }: { report?: CustomFieldReport }) {
 }
 
 export function ReportsHub({ fixedProjectId }: { fixedProjectId?: string }) {
-  const [tab, setTab] = useState<TabKey>('prepared');
+  const [chosenTab, setTab] = useState<TabKey>('prepared');
   const [selectedProjectId, setSelectedProjectId] = useState(fixedProjectId ?? '');
   const [from, setFrom] = useState(() => {
     const date = new Date(); date.setDate(date.getDate() - 29); return date.toISOString().slice(0, 10);
@@ -195,6 +196,12 @@ export function ReportsHub({ fixedProjectId }: { fixedProjectId?: string }) {
    */
   const [userId, setUserId] = useState('');
   const projectId = fixedProjectId ?? (selectedProjectId || undefined);
+  // Sem Visualizar relatório, a pessoa vê só os próprios dados: horas e campos das tarefas dela.
+  const organizationAccess = useOrganizationAccess();
+  const projectAccess = useProjectAccess(fixedProjectId);
+  const canViewReports = fixedProjectId ? projectAccess.canViewReports : organizationAccess.canViewReports;
+  const accessLoaded = fixedProjectId ? projectAccess.isLoaded : organizationAccess.isLoaded;
+  const tab: TabKey = !accessLoaded || canViewReports || chosenTab === 'custom' ? chosenTab : 'hours';
   const peopleQuery = useQuery<Array<{ userId: string; name: string; isActive: boolean }>>({
     queryKey: ['organization', 'members'], queryFn: () => api.getOrganizationMembers(),
   });
@@ -208,16 +215,17 @@ export function ReportsHub({ fixedProjectId }: { fixedProjectId?: string }) {
       projectId, priority: priority === '' ? undefined : priority, from, to,
       userId: userId || undefined,
     }),
+    enabled: canViewReports,
   });
   const dashboardQuery = useQuery<Dashboard>({
     queryKey: ['project-dashboard', projectId, priority, from, to],
     queryFn: () => api.getProjectDashboard(projectId!, { priority: priority === '' ? undefined : priority, from, to }),
-    enabled: !!projectId && tab === 'prepared',
+    enabled: canViewReports && !!projectId && tab === 'prepared',
   });
   const hoursQuery = useQuery<OrganizationHoursReport>({
     queryKey: ['org-hours-report', from, to, userId],
     queryFn: () => api.getOrganizationHoursReport({ from, to, userId: userId || undefined }),
-    enabled: tab === 'hours',
+    enabled: accessLoaded && tab === 'hours',
   });
   const customQuery = useQuery<CustomFieldReport>({
     queryKey: ['project-custom-report', projectId],
@@ -226,8 +234,9 @@ export function ReportsHub({ fixedProjectId }: { fixedProjectId?: string }) {
   });
   const error = preparedQuery.error ?? dashboardQuery.error ?? hoursQuery.error ?? customQuery.error;
   const tabs = useMemo<Array<[TabKey, string]>>(() => [
-    ['prepared', 'Relatórios prontos'], ['builder', 'Construtor'], ['hours', 'Apontamento de horas'], ['custom', 'Campos personalizados'],
-  ], []);
+    ...(!accessLoaded || canViewReports ? [['prepared', 'Relatórios prontos'], ['builder', 'Construtor']] as Array<[TabKey, string]> : []),
+    ['hours', 'Apontamento de horas'], ['custom', 'Campos personalizados'],
+  ], [accessLoaded, canViewReports]);
 
   const { current: currentOrg } = useOrganization();
   const reportRef = useRef<HTMLDivElement>(null);
@@ -279,7 +288,7 @@ export function ReportsHub({ fixedProjectId }: { fixedProjectId?: string }) {
     </ExportBar>}
     <div ref={reportRef} data-print-root>
       {!error && tab === 'prepared' && <PreparedView report={preparedQuery.data} dashboard={dashboardQuery.data} showPoints={showPoints} />}
-      {tab === 'builder' && <ReportBuilder key={projectId ?? 'organization'} projectId={projectId} />}
+      {tab === 'builder' && <ReportBuilder key={projectId ?? 'organization'} projectId={projectId} canSave={fixedProjectId ? projectAccess.canCreateReports : organizationAccess.canCreateReports} />}
       {!error && tab === 'hours' && <HoursReport report={hoursQuery.data} orgName={currentOrg.name} filterSummary={filterSummary} />}
       {tab === 'custom' && <CustomFieldsView report={customQuery.data} />}
     </div>

@@ -11,12 +11,7 @@ import { WorkflowTemplatesPanel } from '../features/organizations/WorkflowTempla
 import { HeaderLead, Page, PageHeader, PrimaryAction } from '../components/PageLayout';
 import { ActionButton } from '../components/ActionButton';
 import { HelpButton } from '../features/help/HelpPanel';
-
-const roles = [
-  [1, 'Administrador'], [2, 'Gestor'], [3, 'Gerente de projeto'], [4, 'Scrum Master'],
-  [5, 'Product Owner'], [6, 'Membro da equipe'], [7, 'Desenvolvedor'],
-  [8, 'Solicitante externo'], [9, 'Cliente'], [10, 'Visualizador'],
-] as const;
+import { organizationRoleLabel, organizationRoleOptions, organizationRoles } from '../features/access/roles';
 
 const scopes = [
   [1, 'Organização'], [2, 'Equipe'], [3, 'Projeto'], [4, 'Tarefa'],
@@ -135,7 +130,7 @@ export function OrganizationSettings() {
     queryKey: ['organization', 'members'], queryFn: () => api.getOrganizationMembers(), enabled: !previewMode,
     initialData: previewMode ? [
       { userId: 'user-ana', name: 'Ana Costa', displayName: 'Ana Costa', email: 'ana.costa@empresa.com', role: 1, isActive: true, joinedAt: '2026-01-01' },
-      { userId: 'user-bruno', name: 'Bruno Lima', displayName: 'Bruno Lima', email: 'bruno.lima@empresa.com', role: 7, isActive: true, joinedAt: '2026-02-10' },
+      { userId: 'user-bruno', name: 'Bruno Lima', displayName: 'Bruno Lima', email: 'bruno.lima@empresa.com', role: 6, isActive: true, joinedAt: '2026-02-10' },
     ] : undefined,
   });
   const canAdmin = accessQuery.data?.allowedPermissions.includes(12) ?? false;
@@ -199,7 +194,6 @@ export function OrganizationSettings() {
   // Espelha a regra da API: só Administrador concede ou altera Administrador; Gestor só até Gestor.
   const actorRole = accessQuery.data?.role ?? current.role;
   const canHandleRole = (id: number) => actorRole === 1 || (actorRole === 2 ? id !== 1 : id > 2);
-  const roleLabel = (id: number) => roles.find(([value]) => value === id)?.[1] ?? String(id);
   const scopeLabel = (id: number) => scopes.find(([value]) => value === id)?.[1] ?? String(id);
   const permissionLabel = (id: number) => permissions.find(([value]) => value === id)?.[1] ?? String(id);
 
@@ -218,7 +212,7 @@ export function OrganizationSettings() {
       </Section>
 
       <Section><header><ShieldCheck size={16}/><h2>Seu acesso</h2></header>
-        <div style={{padding:18}}><strong style={{fontSize:15}}>{roleLabel(accessQuery.data?.role ?? current.role)}</strong><p style={{marginTop:7,fontSize:13.5,color:'#64748b'}}>Os módulos e ações são liberados pelo perfil e por permissões específicas.</p></div>
+        <div style={{padding:18}}><strong style={{fontSize:15}}>{organizationRoleLabel(accessQuery.data?.role ?? current.role)}</strong><p style={{marginTop:7,fontSize:13.5,color:'#64748b'}}>Os módulos e ações são liberados pelo perfil e por permissões específicas.</p></div>
       </Section>
 
       <Wide><header><Users size={16}/><h2>Membros</h2><HelpButton target="organizationInvite" label="Ajuda sobre membros e convites" /><p>{membersQuery.data?.filter(item => item.isActive).length ?? 0} ativos</p></header>
@@ -229,13 +223,13 @@ export function OrganizationSettings() {
             pending={updateMember.isPending}
             onSave={displayName => updateMember.mutate({ ...member, displayName })}
           />
-          <select aria-label={`Perfil de ${member.name}`} disabled={!canManageMembers || !canHandleRole(member.role) || updateMember.isPending} value={member.role} onChange={event => updateMember.mutate({...member, role:Number(event.target.value)})}>{roles.filter(([id]) => canHandleRole(id) || id === member.role).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
+          <select aria-label={`Perfil de ${member.name}`} disabled={!canManageMembers || !canHandleRole(member.role) || updateMember.isPending} value={member.role} onChange={event => updateMember.mutate({...member, role:Number(event.target.value)})}>{organizationRoleOptions(member.role).filter(([id]) => canHandleRole(id) || id === member.role).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
           <label><input type="checkbox" disabled={!canManageMembers || !canHandleRole(member.role) || updateMember.isPending} checked={member.isActive} onChange={event => updateMember.mutate({...member, isActive:event.target.checked})}/>Ativo</label>
         </MemberRow>)}</Members>
         {updateMember.error && <Empty role="alert">{(updateMember.error as Error).message}</Empty>}
         {canManageMembers && <Invite onSubmit={submitInvite}>
           <label>E-mail<input required type="email" value={invite.email} onChange={event => setInvite({...invite,email:event.target.value})} placeholder="pessoa@empresa.com"/></label>
-          <label>Perfil<select aria-label="Perfil do convite" value={invite.role} onChange={event => setInvite({...invite,role:Number(event.target.value)})}>{roles.filter(([id]) => canHandleRole(id)).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label>Perfil<select aria-label="Perfil do convite" value={invite.role} onChange={event => setInvite({...invite,role:Number(event.target.value)})}>{organizationRoles.filter(([id]) => canHandleRole(id)).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
           <footer>{sendInvite.error && <small>{(sendInvite.error as Error).message}</small>}<Button as={ActionButton} type="submit" loading={sendInvite.isPending} loadingLabel="Gerando convite"><Mail size={14}/>Gerar convite</Button></footer>
           {inviteLink && <InviteResult>
             <UserRoundCheck size={15}/>

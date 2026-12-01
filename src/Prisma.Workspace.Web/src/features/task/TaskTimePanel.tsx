@@ -31,7 +31,7 @@ const Empty = styled.p`padding:16px;text-align:center;color:${({theme})=>theme.c
 const Error = styled.p`padding:8px 16px;color:${({theme})=>theme.color.danger};font-size:13px;`;
 const TimerStatus = styled.p<{ $active?: boolean }>`margin:0;padding:8px 16px;border-bottom:1px solid ${({theme})=>theme.color.border};background:${({theme,$active})=>$active?`color-mix(in srgb, ${theme.color.success} 9%, ${theme.color.surface})`:theme.color.neutral[50]};color:${({theme})=>theme.color.text};font-size:12.5px;line-height:1.45;`;
 
-export function TaskTimePanel({workItemId,realizedHours}:{workItemId:string;realizedHours:number}){
+export function TaskTimePanel({workItemId,realizedHours,canLogTime=true}:{workItemId:string;realizedHours:number;canLogTime?:boolean}){
   const client=useQueryClient();
   const defaults=useMemo(()=>{
     const end=new Date();end.setSeconds(0,0);const start=new Date(end.getTime()-60*60*1000);
@@ -77,16 +77,16 @@ export function TaskTimePanel({workItemId,realizedHours}:{workItemId:string;real
     return [...grouped.values()].sort((left,right)=>right.totalSeconds-left.totalSeconds||left.name.localeCompare(right.name,'pt-BR'));
   },[elapsed,entries.data,names,running.data?.id]);
   return <div>
-    <Actions><Button as={ActionButton} type="button" $running={currentHere} disabled={running.isLoading||running.isError} loading={toggle.isPending} loadingLabel={currentHere?'Parando cronômetro':'Iniciando cronômetro'} onClick={()=>toggle.mutate()}>{currentHere?<><Square size={11}/>Parar cronômetro</>:<><Play size={11}/>Iniciar cronômetro</>}</Button><Summary><Clock3 size={11}/> {realizedHours.toFixed(2)} h realizadas</Summary></Actions>
+    <Actions>{(canLogTime||currentHere)&&<Button as={ActionButton} type="button" $running={currentHere} disabled={running.isLoading||running.isError} loading={toggle.isPending} loadingLabel={currentHere?'Parando cronômetro':'Iniciando cronômetro'} onClick={()=>toggle.mutate()}>{currentHere?<><Square size={11}/>Parar cronômetro</>:<><Play size={11}/>Iniciar cronômetro</>}</Button>}<Summary><Clock3 size={11}/> {realizedHours.toFixed(2)} h realizadas</Summary></Actions>
     <TimerStatus role="status" aria-live="polite" $active={currentHere}>{currentHere?`Cronômetro desta tarefa em andamento — ${formatSeconds(elapsed)} desde o início.`:anotherRunning?'Há um cronômetro em outra tarefa. Ao iniciar aqui, ele será encerrado automaticamente.':'Nenhum cronômetro ativo nesta sessão.'}</TimerStatus>
-    <Manual onSubmit={event=>{event.preventDefault();add.mutate();}}><label>Início<input aria-label="Início do apontamento" type="datetime-local" required value={manual.startedAt} onChange={event=>setManual({...manual,startedAt:event.target.value})}/></label><label>Fim<input aria-label="Fim do apontamento" type="datetime-local" required min={manual.startedAt} value={manual.endedAt} onChange={event=>setManual({...manual,endedAt:event.target.value})}/></label><input className="wide" maxLength={2000} placeholder="Observação do apontamento (opcional)" value={manual.note} onChange={event=>setManual({...manual,note:event.target.value})}/><Button as={ActionButton} type="submit" className="submit" loading={add.isPending} loadingLabel="Registrando apontamento"><Plus size={11}/>Registrar manualmente</Button></Manual>
+    {canLogTime&&<Manual onSubmit={event=>{event.preventDefault();add.mutate();}}><label>Início<input aria-label="Início do apontamento" type="datetime-local" required value={manual.startedAt} onChange={event=>setManual({...manual,startedAt:event.target.value})}/></label><label>Fim<input aria-label="Fim do apontamento" type="datetime-local" required min={manual.startedAt} value={manual.endedAt} onChange={event=>setManual({...manual,endedAt:event.target.value})}/></label><input className="wide" maxLength={2000} placeholder="Observação do apontamento (opcional)" value={manual.note} onChange={event=>setManual({...manual,note:event.target.value})}/><Button as={ActionButton} type="submit" className="submit" loading={add.isPending} loadingLabel="Registrando apontamento"><Plus size={11}/>Registrar manualmente</Button></Manual>}
     {(toggle.error||add.error||entries.error||running.error)&&<Error role="alert">{((toggle.error||add.error||entries.error||running.error) as Error).message}</Error>}
     <PeopleSummary aria-label="Tempo geral por responsável">
       <h3><Clock3 size={14}/>Tempo geral por responsável</h3>
       {timeByUser.map(person=><PersonRow key={person.userId}><div><strong>{person.name}</strong><p>Início: {formatDateTime(person.startedAt)} · {person.running?'Em andamento':`Fim: ${formatDateTime(person.endedAt!)}`}</p></div><strong className="total">{formatSeconds(person.totalSeconds)}</strong></PersonRow>)}
       {!entries.isLoading&&timeByUser.length===0&&<Empty>Nenhum apontamento registrado.</Empty>}
     </PeopleSummary>
-    <Log><summary><FileClock size={14}/>Log de apontamentos ({entries.data?.length??0})</summary><History>{entries.data?.map(entry=><TimeEntryRow key={entry.id} entry={entry} author={names.get(entry.userId)??entry.userId} own={entry.userId===api.getUserId()} onChanged={refresh}/>)}{!entries.isLoading&&!entries.data?.length&&<Empty>Nenhum apontamento registrado.</Empty>}</History></Log>
+    <Log><summary><FileClock size={14}/>Log de apontamentos ({entries.data?.length??0})</summary><History>{entries.data?.map(entry=><TimeEntryRow key={entry.id} entry={entry} author={names.get(entry.userId)??entry.userId} own={canLogTime&&entry.userId===api.getUserId()} onChanged={refresh}/>)}{!entries.isLoading&&!entries.data?.length&&<Empty>Nenhum apontamento registrado.</Empty>}</History></Log>
   </div>;
 }
 

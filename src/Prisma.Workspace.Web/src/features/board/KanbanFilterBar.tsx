@@ -228,7 +228,8 @@ export function KanbanFilterBar({
   onReset: () => void;
   cardSettings: KanbanCardSettings;
   onCardSettings: (value: KanbanCardSettings) => void;
-  onSaveCardSettings: () => void;
+  /** Ausente para quem não administra o quadro: o visual vale só na tela dele. */
+  onSaveCardSettings?: () => void;
   showPoints?: boolean;
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
@@ -440,9 +441,9 @@ export function KanbanFilterBar({
                       {cardLabels[key] ?? key}
                     </label>
                   ))}
-                <Btn $primary onClick={onSaveCardSettings} style={{ gridColumn: '1/-1' }}>
+                {onSaveCardSettings && <Btn $primary onClick={onSaveCardSettings} style={{ gridColumn: '1/-1' }}>
                   <Save size={11} />Salvar visual
-                </Btn>
+                </Btn>}
               </div>
             </CardSettingsDetails>
           </PanelRow>

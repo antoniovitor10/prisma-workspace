@@ -17,6 +17,7 @@ import { previewMode } from '../../preview';
 import { api } from '../../services/api';
 import type { BacklogItem, Sprint } from '../../types/scrum';
 import { kindNames } from '../../types/scrum';
+import { useProjectAccess } from '../access/useAccess';
 
 interface Stage {
   id: string;
@@ -204,7 +205,8 @@ export default function SprintKanbanBoard({ projectId, sprint, items, onOpenItem
     enabled: Boolean(projectId),
   });
   const stages = stagesQuery.data ?? [];
-  const readOnly = sprint.status >= 3;
+  const closed = sprint.status >= 3;
+  const readOnly = !useProjectAccess(projectId).canMoveTasks || closed;
 
   const moveMutation = useMutation({
     mutationFn: async ({ item, stage, position }: { item: BacklogItem; stage: Stage; position: number }) => {
@@ -255,7 +257,7 @@ export default function SprintKanbanBoard({ projectId, sprint, items, onOpenItem
           <Section key={board.boardId} aria-label={`Quadro ${board.boardName}`}>
             <header>
               <div><h3>{board.boardName}</h3><p>{board.items.length} itens · fluxo do projeto</p></div>
-              {readOnly && <Notice>Somente leitura: sprint encerrada</Notice>}
+              {closed && <Notice>Somente leitura: sprint encerrada</Notice>}
               {moveMutation.isPending && <Notice><LoaderCircle aria-hidden size={13} />Salvando movimento...</Notice>}
             </header>
             {loading ? <Empty>Carregando etapas...</Empty> : (

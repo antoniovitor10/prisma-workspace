@@ -186,7 +186,7 @@ const renderEvent = (ev: TaskEvent, users: MentionUser[]) => {
   return { icon: <ArrowRightLeft size={14} />, text: `${actor}: ${ev.kind}` };
 };
 
-export const TaskFeed: React.FC<{ workItemId: string; mode?: 'comments' | 'history' }> = ({ workItemId, mode = 'comments' }) => {
+export const TaskFeed: React.FC<{ workItemId: string; mode?: 'comments' | 'history'; canComment?: boolean }> = ({ workItemId, mode = 'comments', canComment = true }) => {
   const [entries, setEntries] = useState<FeedEntry[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -294,7 +294,7 @@ export const TaskFeed: React.FC<{ workItemId: string; mode?: 'comments' | 'histo
         )}
       </Feed>
 
-      {mode === 'comments' && <Composer onSubmit={submit}>
+      {mode === 'comments' && canComment && <Composer onSubmit={submit}>
         {menu && menuUsers.length > 0 && (
           <MentionMenu>
             {menuUsers.map(user => (

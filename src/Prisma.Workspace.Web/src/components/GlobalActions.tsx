@@ -136,10 +136,12 @@ interface GlobalSearchDialogProps {
   open: boolean;
   currentProjectId?: string;
   onOpenChange: (open: boolean) => void;
-  onCreateTask: () => void;
+  /** Ausente quando a pessoa não pode criar tarefa. */
+  onCreateTask?: () => void;
+  canCreateProject?: boolean;
 }
 
-export function GlobalSearchDialog({ open, currentProjectId, onOpenChange, onCreateTask }: GlobalSearchDialogProps) {
+export function GlobalSearchDialog({ open, currentProjectId, onOpenChange, onCreateTask, canCreateProject = false }: GlobalSearchDialogProps) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [debounced,setDebounced]=useState('');
@@ -159,15 +161,15 @@ export function GlobalSearchDialog({ open, currentProjectId, onOpenChange, onCre
     navigate(path);
   };
 
-  const createTask=()=>{onOpenChange(false);onCreateTask();};
+  const createTask=()=>{onOpenChange(false);onCreateTask?.();};
   const groupConfig:Array<[GlobalSearchHit['kind'],string,typeof FileText]>=[
     ['tasks','Tarefas',FileText],['requests','Solicitações',Inbox],['projects','Projetos',FolderKanban],
     ['users','Usuários',UserRound],['teams','Equipes',Users],['sprints','Sprints',CalendarRange],
     ['wiki','Wiki',FileText],
   ];
   const commands=[
-    {label:'Criar tarefa',detail:'Abrir criação rápida',icon:Plus,run:createTask},
-    {label:'Criar projeto',detail:'Cadastrar um novo projeto',icon:FolderKanban,run:()=>go('/projects?create=1')},
+    ...(onCreateTask?[{label:'Criar tarefa',detail:'Abrir criação rápida',icon:Plus,run:createTask}]:[]),
+    ...(canCreateProject?[{label:'Criar projeto',detail:'Cadastrar um novo projeto',icon:FolderKanban,run:()=>go('/projects?create=1')}]:[]),
     {label:'Abrir backlog',detail:currentProjectId?'Projeto atual':'Selecionar projeto',icon:ListChecks,run:()=>go(currentProjectId?`/projects/${currentProjectId}/backlog`:'/projects')},
     {label:'Abrir sprint',detail:currentProjectId?'Projeto atual':'Selecionar projeto',icon:CalendarRange,run:()=>go(currentProjectId?`/projects/${currentProjectId}/sprints`:'/projects')},
     {label:'Abrir solicitações',detail:'Fila de triagem e atendimento',icon:Inbox,run:()=>go('/requests')},
@@ -342,7 +344,7 @@ interface QuickCreateDialogProps {
 
 export function QuickCreateDialog({ open, currentProjectId, initialKind, onOpenChange, onCreated }: QuickCreateDialogProps) {
   const queryClient = useQueryClient();
-  const { data: projects = [] } = useQuery<ProjectSummary[]>({
+  const { data: visibleProjects = [] } = useQuery<ProjectSummary[]>({
     queryKey: ['projects'],
     enabled: open,
     retry: false,
@@ -351,6 +353,8 @@ export function QuickCreateDialog({ open, currentProjectId, initialKind, onOpenC
       catch { return previewMode ? [previewProject] : []; }
     },
   });
+  // Só entram os projetos em que a pessoa pode criar tarefa.
+  const projects = useMemo(() => visibleProjects.filter((project) => project.canCreateTasks !== false), [visibleProjects]);
   const {
     register,
     handleSubmit,

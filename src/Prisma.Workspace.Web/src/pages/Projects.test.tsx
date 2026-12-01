@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,9 +39,11 @@ function view(current: OrganizationSummary, organizations: OrganizationSummary[]
   return (
     <MemoryRouter initialEntries={['/projects']}>
       <ThemeProvider theme={theme}>
-        <OrganizationStateContext.Provider value={{ organizations, current, switchOrganization: vi.fn() }}>
-          <Projects />
-        </OrganizationStateContext.Provider>
+        <QueryClientProvider client={new QueryClient()}>
+          <OrganizationStateContext.Provider value={{ organizations, current, switchOrganization: vi.fn() }}>
+            <Projects />
+          </OrganizationStateContext.Provider>
+        </QueryClientProvider>
       </ThemeProvider>
     </MemoryRouter>
   );
