@@ -408,6 +408,7 @@ export const Kanban: React.FC = () => {
   const [newItemKind, setNewItemKind] = useState<number>(WorkItemKind.Task);
   const [newItemResponsibleId, setNewItemResponsibleId] = useState('');
   const [newItemParticipantIds, setNewItemParticipantIds] = useState<string[]>([]);
+  const [newItemSprintId, setNewItemSprintId] = useState('');
 
   // Timer persistido em TimeEntry.
   const [runningItemId, setRunningItemId] = useState<string | null>(null);
@@ -791,6 +792,9 @@ export const Kanban: React.FC = () => {
     }
   };
 
+  // Sprint escolhida e depois encerrada, ou de outro projeto, volta a ser Product Backlog.
+  const selectedNewItemSprintId = boardSprints.some(sprint => sprint.id === newItemSprintId) ? newItemSprintId : '';
+
   const handleCreateWorkItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemTitle.trim() || !selectedBoardId) return;
@@ -810,6 +814,7 @@ export const Kanban: React.FC = () => {
         kind: newItemKind,
         responsibleId: newItemResponsibleId || undefined,
         participantIds: newItemParticipantIds.filter(id => id !== newItemResponsibleId),
+        sprintId: selectedNewItemSprintId || undefined,
       });
 
       // Reset
@@ -821,10 +826,11 @@ export const Kanban: React.FC = () => {
       setNewItemKind(WorkItemKind.Task);
       setNewItemResponsibleId('');
       setNewItemParticipantIds([]);
+      setNewItemSprintId('');
       setShowItemModal(false);
       await loadBoardData(selectedBoardId);
-    } catch {
-      alert('Erro ao criar cartão');
+    } catch (err) {
+      alert((err as Error).message || 'Erro ao criar cartão');
     }
   };
 
@@ -1958,6 +1964,20 @@ export const Kanban: React.FC = () => {
                   />
                 </div>
               </FormRow>
+              <div>
+                <label htmlFor="new-card-sprint" style={{ fontSize: '14px', display: 'block', marginBottom: 4 }}>Sprint</label>
+                <Select
+                  id="new-card-sprint"
+                  style={{ width: '100%' }}
+                  value={selectedNewItemSprintId}
+                  onChange={e => setNewItemSprintId(e.target.value)}
+                >
+                  <option value="">Product Backlog</option>
+                  {[...boardSprints].sort((a, b) => b.status - a.status).map(sprint => (
+                    <option key={sprint.id} value={sprint.id}>{sprint.name} ({sprint.status === 2 ? 'ativa' : 'planejada'})</option>
+                  ))}
+                </Select>
+              </div>
               <FormRow>
                 <div>
                   <label style={{ fontSize: '14px', display: 'block', marginBottom: 4 }}>Responsável principal</label>
