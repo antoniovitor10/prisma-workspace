@@ -87,6 +87,8 @@ function buildTheme(mode: 'light' | 'dark') {
       surfaceSubtle: dark ? '#0A1020' : '#F9FAFC',
       border: dark ? 'rgba(148,163,184,0.16)' : '#E5E8F0',
       borderStrong: dark ? 'rgba(148,163,184,0.28)' : '#CDD3E0',
+      // Contorno de campo editável: pelo menos 3:1 contra surface e surfaceSubtle nos dois temas.
+      fieldBorder: dark ? '#5A6A82' : '#8291A6',
       text: dark ? '#F8FAFC' : '#0F172A',
       textMuted: dark ? '#9AA8BD' : '#667085',
       textSubtle: dark ? '#718096' : '#98A2B3',
