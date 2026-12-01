@@ -7,16 +7,6 @@ import { findActionButtonViolations, type SourceFile, type Violation } from './a
  * mostrar o loading padrão. Escreva o motivo.
  */
 const EXCEPTIONS: Array<{ path: string; contains: string; reason: string }> = [
-  {
-    path: 'src/pages/Kanban.tsx',
-    contains: 'setShowTempoModal(true); loadWeekly()',
-    reason: '"Meu Tempo" só abre o modal e carrega os dados dele (leitura); o spinner ficaria atrás do modal.',
-  },
-  {
-    path: 'src/pages/Kanban.tsx',
-    contains: 'setAdjustDay(day.date)',
-    reason: '"Ajustar" só abre o painel de ajuste do dia e carrega os dados dele (leitura).',
-  },
 ];
 
 const sources = import.meta.glob<string>(['../**/*.tsx', '../**/*.ts', '!../**/*.test.ts', '!../**/*.test.tsx'], {

@@ -19,7 +19,7 @@ Cada projeto tem as abas **Itens**, **Backlog**, **Sprints**, **Kanban**, **Rela
 
 ## Quadros {#quadros}
 
-A aba **Kanban** abre o quadro do projeto. Use **Selecionar quadro** quando o projeto tiver mais de um.
+A aba **Kanban** abre o quadro do projeto. Use **Selecionar quadro** quando o projeto tiver mais de um. A estrela **Quadro favorito**, ao lado do seletor, marca o quadro que aparece no [Início](/ajuda/organizacao-e-equipes/organizacao#inicio).
 
 ![Quadro Kanban do projeto de demonstração, com as colunas Ideias, Em andamento, Revisão e Concluído](./imagens/kanban.png)
 
@@ -48,7 +48,7 @@ Uma tarefa está concluída quando está numa coluna classificada como **Conclu�
 
 1. Clique em **Novo Card** no pé da coluna.
 2. Preencha **Título do Card** e, se quiser, subtítulo e descrição em Markdown.
-3. Escolha o **Tipo do Card**, a prioridade (Baixa, Média ou Alta), as horas estimadas e o **Responsável principal** (obrigatório). Responsáveis adicionais são opcionais.
+3. Escolha o **Tipo do Card**, a prioridade (Baixa, Média ou Alta), as horas estimadas, a **Sprint** (ativa ou planejada; sem escolha, o card fica no Product Backlog) e o **Responsável principal** (obrigatório). Responsáveis adicionais são opcionais.
 4. Clique em **Criar Card**. O card novo entra no topo da coluna.
 
 Também dá para criar de qualquer tela pelo botão **Novo item** da barra superior (veja [Backlog](/ajuda/quadro-backlog-e-sprints/backlog#criar-itens)).
