@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Page } from '../components/PageLayout';
+import { FavoriteBoardPanel } from '../features/home/FavoriteBoardPanel';
 import { Empty, Panel, PanelHeader } from '../features/home/HomePanel.styles';
 import { MyTimePanel } from '../features/home/MyTimePanel';
 import { useOrganization } from '../features/organizations/OrganizationState';
@@ -163,6 +164,7 @@ export function Home() {
     {hasError && <ErrorBox role="alert">Parte da visão geral não pôde ser carregada. Os atalhos continuam disponíveis.</ErrorBox>}
 
     <MyTimePanel/>
+    <FavoriteBoardPanel projects={projectsQuery.data ?? []}/>
 
     <Metrics aria-label="Resumo do trabalho">
       <Metric onClick={() => navigate('/me/tasks')}><span className="icon"><ListChecks size={18}/></span><span>Atribuídas<strong>{summary?.assigned ?? '—'}</strong></span><ArrowRight size={14}/></Metric>

@@ -92,6 +92,8 @@ import {
 } from './Kanban.styles';
 import { StageCategory, stageCategoryOptions, type StageCategoryValue } from '../features/workflow/stageCategories';
 import { MyTimeDialog } from '../features/time/MyTimeDialog';
+import { FavoriteBoardButton } from '../features/board/FavoriteBoardButton';
+import { recordBoardOpened } from '../features/board/boardPreferences';
 import { ActionButton } from '../components/ActionButton';
 
 
@@ -475,6 +477,7 @@ export const Kanban: React.FC = () => {
       if (contextChanged) setSelectedItemIds(new Set());
       else setSelectedItemIds(current => new Set([...current].filter(id => currentIds.has(id))));
       loadedBoardContextRef.current = contextKey;
+      if (contextChanged) recordBoardOpened(boardId);
       setBoardDataStatus('ready');
     } catch (e) {
       if (requestId !== boardDataRequestRef.current) return;
@@ -1167,6 +1170,8 @@ export const Kanban: React.FC = () => {
                 ))
               )}
             </Select>
+
+            {canRenderBoard && <FavoriteBoardButton boardId={selectedBoardId} />}
 
             <ToolbarButton onClick={() => {
               setShowBoardModal(true);
