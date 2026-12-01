@@ -77,13 +77,13 @@ describe('TaskDetailDrawer', () => {
       </QueryClientProvider>,
     );
 
-    const title = await screen.findByRole('textbox', { name: 'Título' });
-    await waitFor(() => expect(title).toHaveValue('Título original'));
-    expect(screen.getByText('#42', { exact: true })).toBeInTheDocument();
+    expect(await screen.findByText('#42', { exact: true })).toBeInTheDocument();
     expect(screen.queryByText('TESTE-42', { exact: true })).not.toBeInTheDocument();
     expect(details.reference).toBe('TESTE-42');
     expect(screen.getByLabelText('Coluna atual')).toHaveTextContent('Desenvolvimento');
     expect(screen.getByLabelText('Coluna atual')).not.toHaveTextContent('Em andamento');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar título' }));
+    const title = screen.getByRole('textbox', { name: 'Editar título' });
     fireEvent.change(title, { target: { value: 'Título otimista' } });
     expect(title).toHaveValue('Título otimista');
     fireEvent.blur(title);
@@ -92,7 +92,7 @@ describe('TaskDetailDrawer', () => {
     const alert = (await screen.findByText('Falha simulada')).closest('[role="alert"]') as HTMLElement;
     expect(alert).toHaveTextContent('Falha simulada');
     expect(alert.previousElementSibling?.tagName).toBe('HEADER');
-    await waitFor(() => expect(title).toHaveValue('Título original'));
+    expect(await screen.findByRole('heading', { name: 'Título original' })).toBeInTheDocument();
   });
 
   it.each([1, 2, 3, 4])('usa seis abas e mantém pontos para valor interno %s', async (methodology) => {
@@ -124,9 +124,9 @@ describe('TaskDetailDrawer', () => {
       <TaskDetailDrawer projectKey="KAN" item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: 5, title: details.title, priority: 1, rank: 1 }} onOpenChange={vi.fn()} />
     </ThemeProvider></QueryClientProvider></MemoryRouter>);
 
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     await waitFor(() => expect(api.getProject).toHaveBeenCalled());
-    expect(screen.getByRole('spinbutton', { name: 'Story points' })).toHaveValue(8);
+    expect(await screen.findByRole('spinbutton', { name: 'Story points' })).toHaveValue(8);
     const responsible = screen.getByRole('combobox', { name: 'Responsável principal' });
     expect(responsible).toHaveValue('revoked-user');
     expect(screen.getByRole('option', { name: 'Pessoa revogada (sem acesso atual)' })).toBeDisabled();
@@ -141,7 +141,7 @@ describe('TaskDetailDrawer', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Comentários' }));
     expect(await screen.findByRole('heading', { name: 'Comentários internos' })).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Título' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Tipo' })).not.toBeInTheDocument();
   });
 
   it('mostra o loading padrão em "Duplicar" e não duplica duas vezes (HU-0001)', async () => {
@@ -330,7 +330,6 @@ describe('TaskDetailDrawer', () => {
     await waitFor(() => expect(updateWorkItem).toHaveBeenCalledWith('title-item', expect.objectContaining({ title: 'Título novo' })));
     expect(screen.queryByRole('textbox', { name: 'Editar título' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Título novo' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Título' })).toHaveValue('Título novo');
   });
 
   it('altera a sprint pelo detalhe usando o planejamento validado da API', async () => {
@@ -365,7 +364,7 @@ describe('TaskDetailDrawer', () => {
     const create = vi.spyOn(api, 'createWorkItem').mockResolvedValue('new-child');
     const onOpenSubtask = vi.fn(); const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MemoryRouter><QueryClientProvider client={queryClient}><ThemeProvider theme={theme}><TaskDetailDrawer projectKey='KAN' item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }} onOpenChange={vi.fn()} onOpenSubtask={onOpenSubtask} /></ThemeProvider></QueryClientProvider></MemoryRouter>);
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     fireEvent.click(screen.getByRole('button', { name: 'Subtarefas' }));
     fireEvent.change(screen.getByPlaceholderText('Nova subtarefa (somente título)'), { target: { value: 'Nova filha' } });
     expect(screen.getByRole('button', { name: 'Adicionar' })).toBeDisabled();
@@ -387,7 +386,7 @@ describe('TaskDetailDrawer', () => {
     vi.spyOn(api, 'getStages').mockResolvedValue([]); vi.spyOn(api, 'getAssignableUsers').mockResolvedValue([]); vi.spyOn(api, 'getAttachments').mockResolvedValue([]); vi.spyOn(api, 'getTaskTypes').mockResolvedValue([]); vi.spyOn(api, 'getTags').mockResolvedValue([]); vi.spyOn(api, 'getComments').mockResolvedValue([]); vi.spyOn(api, 'getTaskEvents').mockResolvedValue([]);
     const onOpenSubtask = vi.fn(); const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MemoryRouter><QueryClientProvider client={queryClient}><ThemeProvider theme={theme}><TaskDetailDrawer projectKey='KAN' item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }} onOpenChange={vi.fn()} onOpenSubtask={onOpenSubtask} /></ThemeProvider></QueryClientProvider></MemoryRouter>);
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     fireEvent.click(screen.getByRole('button', { name: 'Subtarefas' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Abrir detalhes da subtarefa Subtarefa com detalhes' }));
     expect(onOpenSubtask).toHaveBeenCalledWith('child-item');

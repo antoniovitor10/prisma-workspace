@@ -62,25 +62,25 @@ describe('abas de documento no detalhe', () => {
     }));
     vi.spyOn(api, 'getMethodDocumentRevisions').mockResolvedValue([]);
 
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     // Três consultas em cadeia (disponibilidade do método, detalhe e documentos) num jsdom frio.
     fireEvent.click(await screen.findByRole('button', { name: 'Documento' }, { timeout: 5000 }));
     expect(list).toHaveBeenCalledWith('project-1', { workItemId: 'story-1' });
     expect(await screen.findByRole('heading', { name: 'Corpo da HU' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Documento' })).toHaveAttribute('aria-current', 'true');
-    expect(screen.queryByRole('textbox', { name: 'Título' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Tipo' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'PRD' }));
     expect(await screen.findByRole('heading', { name: 'Corpo do PRD' })).toBeInTheDocument();
     expect(getDoc).toHaveBeenCalledWith('project-1', 'HU-0001/prd');
 
     fireEvent.click(screen.getByRole('button', { name: 'Descrição' }));
-    expect(await screen.findByRole('textbox', { name: 'Título' })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Tipo' })).toBeInTheDocument();
   });
 
   it('item fora do método ou erro na consulta: nenhuma aba nova', async () => {
     const { list } = renderDrawer(5, async () => { throw new ApiRequestError(404, null, 'Não encontrado'); });
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     await waitFor(() => expect(list).toHaveBeenCalled(), { timeout: 5000 });
     expect(screen.queryByRole('button', { name: 'Documento' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Corpo da task' })).not.toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('abas de documento no detalhe', () => {
 
   it('Tarefa do método ganha a aba Corpo da task', async () => {
     renderDrawer(5, async () => [summary('T-0001', 'task', 'story-1')]);
-    await screen.findByRole('textbox', { name: 'Título' });
+    await screen.findByRole('combobox', { name: 'Tipo' });
     expect(await screen.findByRole('button', { name: 'Corpo da task' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Documento' })).not.toBeInTheDocument();
   });

@@ -31,14 +31,20 @@ const Root = styled.div`
 
 const InputBox = styled.label`
   display: flex;
-  min-height: 36px;
+  min-height: 44px;
   align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border: 1px solid ${({ theme }) => theme.color.border};
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid ${({ theme }) => theme.color.fieldBorder};
   border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme }) => theme.color.surface};
-  color: ${({ theme }) => theme.color.textMuted};
+  background: ${({ theme }) => theme.color.surfaceSubtle};
+  color: ${({ theme }) => theme.color.textMutedAccessible};
+  &:hover { border-color: ${({ theme }) => theme.color.brandAccessible}; }
+  &:focus-within {
+    border-color: ${({ theme }) => theme.color.brandAccessible};
+    background: ${({ theme }) => theme.color.surface};
+    box-shadow: 0 0 0 3px color-mix(in srgb, ${({ theme }) => theme.color.brandAccessible} 24%, transparent);
+  }
   input {
     min-width: 0;
     flex: 1;
