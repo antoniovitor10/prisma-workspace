@@ -224,9 +224,6 @@ test('L08 relatório do membro não deve expor horas de pessoa ou projeto sem ac
         otherUsers: report.byResponsible.filter(person => person.userId !== f.person.id).map(person => person.userId) };
     });
   });
-  // B07 / SPEC-TIME-TRACKING / SPEC-DASHBOARDS-REPORTS: agregação ignora acesso e retorna horas de terceiro.
-  // Guardas de consulta, controle positivo e cleanup são verificados antes da marcação.
-  test.fail(true, 'B07: /api/reports/hours expõe pessoa, projeto e horas sem acesso ao membro.');
   expect(forbidden).toEqual({ projects: [], otherUsers: [] });
 });
 

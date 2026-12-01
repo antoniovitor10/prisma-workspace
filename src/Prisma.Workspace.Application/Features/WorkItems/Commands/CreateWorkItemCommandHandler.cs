@@ -62,6 +62,11 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
         var homeBoard = await _boardRepository.GetByIdAsync(boardId, cancellationToken)
             ?? throw new ArgumentException($"O Quadro {boardId} não existe.");
 
+        // O perfil na organização não basta: quem cria precisa ter acesso ao projeto do quadro.
+        if (request.CreatedBy is not null)
+            await _projectAccess.EnsureAtLeastAsync(
+                homeBoard.ProjectId, request.CreatedBy, ProjectRole.Member, cancellationToken);
+
         if (_permissions is not null && request.CreatedBy is not null)
         {
             await _permissions.EnsureAsync(
@@ -115,7 +120,9 @@ public class CreateWorkItemCommandHandler : IRequestHandler<CreateWorkItemComman
             .ToList();
         if (participantIds.Count > 0)
         {
-            if (_permissions is not null && !string.IsNullOrWhiteSpace(request.CreatedBy))
+            // Assumir a tarefa que está criando não exige Atribuir; indicar outra pessoa exige.
+            if (_permissions is not null && !string.IsNullOrWhiteSpace(request.CreatedBy)
+                && participantIds.Any(id => id != request.CreatedBy))
                 await _permissions.EnsureAsync(request.CreatedBy, PlatformPermission.Assign,
                     PermissionScope.Project, homeBoard.ProjectId, cancellationToken);
             var users = await _users.GetByIdsAsync(participantIds, includeInactive: false, cancellationToken);

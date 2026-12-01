@@ -196,6 +196,9 @@ export function OrganizationSettings() {
   const submitOrganization = (event: FormEvent) => { event.preventDefault(); if (canAdmin) saveOrganization.mutate(); };
   const submitInvite = (event: FormEvent) => { event.preventDefault(); if (canManageMembers) sendInvite.mutate(); };
   const submitGrant = (event: FormEvent) => { event.preventDefault(); if (canManagePermissions) saveGrant.mutate(); };
+  // Espelha a regra da API: só Administrador concede ou altera Administrador; Gestor só até Gestor.
+  const actorRole = accessQuery.data?.role ?? current.role;
+  const canHandleRole = (id: number) => actorRole === 1 || (actorRole === 2 ? id !== 1 : id > 2);
   const roleLabel = (id: number) => roles.find(([value]) => value === id)?.[1] ?? String(id);
   const scopeLabel = (id: number) => scopes.find(([value]) => value === id)?.[1] ?? String(id);
   const permissionLabel = (id: number) => permissions.find(([value]) => value === id)?.[1] ?? String(id);
@@ -226,12 +229,13 @@ export function OrganizationSettings() {
             pending={updateMember.isPending}
             onSave={displayName => updateMember.mutate({ ...member, displayName })}
           />
-          <select aria-label={`Perfil de ${member.name}`} disabled={!canManageMembers || updateMember.isPending} value={member.role} onChange={event => updateMember.mutate({...member, role:Number(event.target.value)})}>{roles.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
-          <label><input type="checkbox" disabled={!canManageMembers || updateMember.isPending} checked={member.isActive} onChange={event => updateMember.mutate({...member, isActive:event.target.checked})}/>Ativo</label>
+          <select aria-label={`Perfil de ${member.name}`} disabled={!canManageMembers || !canHandleRole(member.role) || updateMember.isPending} value={member.role} onChange={event => updateMember.mutate({...member, role:Number(event.target.value)})}>{roles.filter(([id]) => canHandleRole(id) || id === member.role).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select>
+          <label><input type="checkbox" disabled={!canManageMembers || !canHandleRole(member.role) || updateMember.isPending} checked={member.isActive} onChange={event => updateMember.mutate({...member, isActive:event.target.checked})}/>Ativo</label>
         </MemberRow>)}</Members>
+        {updateMember.error && <Empty role="alert">{(updateMember.error as Error).message}</Empty>}
         {canManageMembers && <Invite onSubmit={submitInvite}>
           <label>E-mail<input required type="email" value={invite.email} onChange={event => setInvite({...invite,email:event.target.value})} placeholder="pessoa@empresa.com"/></label>
-          <label>Perfil<select aria-label="Perfil do convite" value={invite.role} onChange={event => setInvite({...invite,role:Number(event.target.value)})}>{roles.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label>Perfil<select aria-label="Perfil do convite" value={invite.role} onChange={event => setInvite({...invite,role:Number(event.target.value)})}>{roles.filter(([id]) => canHandleRole(id)).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
           <footer>{sendInvite.error && <small>{(sendInvite.error as Error).message}</small>}<Button as={ActionButton} type="submit" loading={sendInvite.isPending} loadingLabel="Gerando convite"><Mail size={14}/>Gerar convite</Button></footer>
           {inviteLink && <InviteResult>
             <UserRoundCheck size={15}/>

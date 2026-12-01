@@ -28,6 +28,7 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
     private readonly IMethodGitStore? _methodStore;
     private readonly IMethodMoveService? _methodMovement;
     private readonly ISprintAutoPlanner? _sprintPlanner;
+    private readonly IProjectAccessService? _projectAccess;
 
     public MoveWorkItemCommandHandler(
         IWorkItemRepository workItemRepository,
@@ -42,7 +43,8 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
         IMethodFeatureConfiguration? methodFeature = null,
         IMethodGitStore? methodStore = null,
         IMethodMoveService? methodMovement = null,
-        ISprintAutoPlanner? sprintPlanner = null)
+        ISprintAutoPlanner? sprintPlanner = null,
+        IProjectAccessService? projectAccess = null)
     {
         _workItemRepository = workItemRepository;
         _stageRepository = stageRepository;
@@ -55,6 +57,7 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
         _users = users;
         _methodFeature = methodFeature; _methodStore = methodStore; _methodMovement = methodMovement;
         _sprintPlanner = sprintPlanner;
+        _projectAccess = projectAccess;
     }
 
     public async Task Handle(MoveWorkItemCommand request, CancellationToken cancellationToken)
@@ -62,6 +65,11 @@ public class MoveWorkItemCommandHandler : IRequestHandler<MoveWorkItemCommand>
         var workItem = await _workItemRepository.GetForMoveAsync(request.WorkItemId, cancellationToken);
         if (workItem is null)
             throw new ArgumentException("O item de trabalho especificado não existe.");
+
+        // O perfil na organização não basta: quem move precisa ter acesso ao projeto da tarefa.
+        if (_projectAccess is not null && request.ActorId is not null)
+            await _projectAccess.EnsureAtLeastAsync(
+                workItem.Board.ProjectId, request.ActorId, ProjectRole.Member, cancellationToken);
 
         if (_permissions is not null && request.ActorId is not null)
             await _permissions.EnsureAsync(
