@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Building2, Users, Plus, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { ActionButton } from '../components/ActionButton';
+import { useOrganizationAccess } from '../features/access/useAccess';
 
 interface Project {
   id: string;
@@ -167,6 +168,7 @@ const ClientItem = styled.div`
 
 export const Company: React.FC = () => {
   const navigate = useNavigate();
+  const access = useOrganizationAccess();
   const [tab, setTab] = useState<'projetos' | 'clientes'>('projetos');
   const [addingClient, setAddingClient] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -234,6 +236,7 @@ export const Company: React.FC = () => {
                 <span>{p.totalHours}h</span>
               </Meta>
               <Field
+                disabled={!access.canEdit}
                 aria-label={`Cliente do projeto ${p.name}`}
                 value={p.clientId ?? ''}
                 onChange={e => changeClient(p, e.target.value)}
@@ -249,12 +252,12 @@ export const Company: React.FC = () => {
 
       {tab === 'clientes' && (
         <div style={{ maxWidth: 560 }}>
-          <form onSubmit={addClient}>
+          {access.canCreate && <form onSubmit={addClient}>
             <Row>
               <Input placeholder="Nome do cliente" value={newClient} onChange={e => setNewClient(e.target.value)} />
               <AddBtn as={ActionButton} type="submit" loading={addingClient} loadingLabel="Adicionando cliente"><Plus size={15} /> Adicionar</AddBtn>
             </Row>
-          </form>
+          </form>}
           {clients.length === 0 && <p style={{ color: '#94A3B8' }}>Nenhum cliente cadastrado.</p>}
           {clients.map(c => (
             <ClientItem key={c.id}>
@@ -263,7 +266,7 @@ export const Company: React.FC = () => {
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, color: '#64748B', fontSize: 15 }}>
                 {c.boardsCount} projeto(s)
-                <ActionButton type="button" onClick={() => removeClient(c.id)} title="Excluir" loadingLabel={`Excluindo ${c.name}`}><Trash2 size={15} color="#CBD5E1" /></ActionButton>
+                {access.canDelete && <ActionButton type="button" onClick={() => removeClient(c.id)} title="Excluir" loadingLabel={`Excluindo ${c.name}`}><Trash2 size={15} color="#CBD5E1" /></ActionButton>}
               </span>
             </ClientItem>
           ))}

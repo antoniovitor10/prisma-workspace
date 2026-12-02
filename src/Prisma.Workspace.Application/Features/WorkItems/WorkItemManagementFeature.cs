@@ -3,6 +3,7 @@ using System.Text.Json;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Features.Projects;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -285,6 +286,12 @@ public class UpdateWorkItemCommandHandler : IRequestHandler<UpdateWorkItemComman
         var actorName = actor?.DisplayName
             ?? UserDisplayName.Resolve(request.ActorId, null, request.ActorName, null);
 
+        // Editar não inclui trocar a coluna nem o responsável: cada um tem a própria permissão.
+        if (item.StageId != request.StageId)
+            await _projectAccess.EnsureCanAsync(item.Board.ProjectId, request.ActorId, ProjectCapability.MoveTasks, ct);
+        if ((string.IsNullOrWhiteSpace(request.ResponsibleId) ? null : request.ResponsibleId) != item.ResponsibleId)
+            await _projectAccess.EnsureCanAsync(item.Board.ProjectId, request.ActorId, ProjectCapability.AssignTasks, ct);
+
         Stage? destinationStage = null;
         DomainException.Garantir(request.StageId.HasValue, "Escolha uma coluna do quadro da tarefa.");
         if (request.StageId.HasValue)
@@ -533,6 +540,9 @@ public class DuplicateWorkItemCommandHandler : IRequestHandler<DuplicateWorkItem
             PermissionScope.Project,
             source.Board.ProjectId);
 
+        // Copiar não atribui tarefa a outra pessoa: sem Atribuir, só o próprio vínculo é mantido.
+        var canAssign = await _projectAccess.CanAsync(
+            source.Board.ProjectId, request.ActorId, ProjectCapability.AssignTasks, ct);
         var now = DateTimeOffset.UtcNow;
         var copy = new WorkItem
         {
@@ -548,7 +558,7 @@ public class DuplicateWorkItemCommandHandler : IRequestHandler<DuplicateWorkItem
             Priority = source.Priority,
             Kind = source.Kind,
             Origin = WorkItemOrigin.Internal,
-            ResponsibleId = source.ResponsibleId,
+            ResponsibleId = canAssign || source.ResponsibleId == request.ActorId ? source.ResponsibleId : null,
             StartDate = source.StartDate,
             DueDate = source.DueDate,
             AcceptanceCriteria = source.AcceptanceCriteria,
@@ -564,7 +574,7 @@ public class DuplicateWorkItemCommandHandler : IRequestHandler<DuplicateWorkItem
         };
         foreach (var tag in source.WorkItemTags)
             copy.WorkItemTags.Add(new WorkItemTag { WorkItemId = copy.Id, TagId = tag.TagId });
-        foreach (var assignee in source.Assignees)
+        foreach (var assignee in source.Assignees.Where(x => canAssign || x.UserId == request.ActorId))
             copy.Assignees.Add(new WorkItemAssignee
             {
                 WorkItemId = copy.Id,

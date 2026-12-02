@@ -59,7 +59,7 @@ test('atribuir exige acesso prévio, não concede acesso e preserva atribuição
     const email = `assignment-${randomUUID()}@example.test`;
     const password = process.env.E2E_TEST_USER_PASSWORD!;
     const invitation = await adminApi(page, '/api/organizations/current/invitations', 'POST', {
-      email, role: 7, expiresInDays: 1,
+      email, role: 6, expiresInDays: 1,
     });
     expect(invitation.status).toBe(200);
     const signup = await request.post(`${apiUrl}/api/auth/invitation/complete`, { data: {

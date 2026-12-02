@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { previewMode, previewProject, previewTeams } from '../preview';
 import { api } from '../services/api';
 import { ActionButton } from '../components/ActionButton';
+import { useOrganizationAccess } from '../features/access/useAccess';
 
 interface Member {
   userId: string; name: string; weeklyCapacityHours: number; weekHours: number; isLeader?: boolean;
@@ -15,7 +16,7 @@ interface Team {
   projectIds: string[]; members: Member[];
 }
 interface UserDto { id: string; displayName?: string; email?: string; userName?: string; }
-interface ProjectDto { id: string; key: string; name: string; teams: Array<{id:string;name:string}>; }
+interface ProjectDto { id: string; key: string; name: string; teams: Array<{id:string;name:string}>; canManageProject?: boolean; }
 
 const Page = styled.div`
   max-width: 1180px; margin: auto; padding: 28px 32px 60px;
@@ -75,8 +76,9 @@ const Projects = styled.div`
 const Message = styled.div`padding:50px;text-align:center;color:${({theme})=>theme.color.textMuted};`;
 const ActionFeedback = styled.p<{ $error?: boolean; $compact?: boolean }>`margin:0;padding:${({$compact})=>$compact?'0':'0 17px 12px'};color:${({theme,$error})=>$error?theme.color.danger:theme.color.success};font-size:12.5px;font-weight:700;`;
 
-function TeamCard({ team, users, projects, run }: {
+function TeamCard({ team, users, projects, run, access }: {
   team: Team; users: UserDto[]; projects: ProjectDto[]; run: (action: () => Promise<unknown>) => Promise<unknown>;
+  access: ReturnType<typeof useOrganizationAccess>;
 }) {
   const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState('');
@@ -86,9 +88,9 @@ function TeamCard({ team, users, projects, run }: {
   const labelForUser = (user: UserDto) => user.displayName || user.email || user.userName || user.id;
   return <Card $inactive={!team.isActive}>
     <CardHeader><Users size={18}/><div><h2>{team.name} {!team.isActive && <Badge>Desativada</Badge>}</h2><p>{team.members.length} pessoas · {team.totalWeeklyCapacityHours}h de capacidade semanal{team.leaderName ? ` · Líder: ${team.leaderName}`:''}</p></div>
-      <span><button onClick={() => setEditing(value => !value)} title="Configurar equipe"><Pencil size={15}/></button>{team.isActive ? <ActionButton onClick={() => run(() => api.setTeamActive(team.id,false))} title="Desativar equipe" loadingLabel={`Desativando ${team.name}`}><Archive size={15}/></ActionButton> : <ActionButton onClick={() => run(() => api.setTeamActive(team.id,true))} title="Reativar equipe" loadingLabel={`Reativando ${team.name}`}><RotateCcw size={15}/></ActionButton>}</span>
+      <span>{access.canEdit && <button onClick={() => setEditing(value => !value)} title="Configurar equipe"><Pencil size={15}/></button>}{!access.canDelete ? null : team.isActive ? <ActionButton onClick={() => run(() => api.setTeamActive(team.id,false))} title="Desativar equipe" loadingLabel={`Desativando ${team.name}`}><Archive size={15}/></ActionButton> : <ActionButton onClick={() => run(() => api.setTeamActive(team.id,true))} title="Reativar equipe" loadingLabel={`Reativando ${team.name}`}><RotateCcw size={15}/></ActionButton>}</span>
     </CardHeader>
-    {editing && <Editor onSubmit={submit}>
+    {editing && access.canEdit && <Editor onSubmit={submit}>
       <label>Nome<input required value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
       <label>Capacidade padrão<input type="number" min={1} max={168} value={form.defaultWeeklyCapacityHours} onChange={event=>setForm({...form,defaultWeeklyCapacityHours:Number(event.target.value)})}/></label>
       <label>Líder<select aria-label="Líder da equipe" value={form.leaderId} onChange={event=>setForm({...form,leaderId:event.target.value})}><option value="">Sem líder</option>{team.members.map(member=><option key={member.userId} value={member.userId}>{member.name}</option>)}</select></label>
@@ -100,12 +102,12 @@ function TeamCard({ team, users, projects, run }: {
       return <MemberRow key={member.userId}>
         <strong>{member.isLeader && <Crown size={13}/>} {member.name}</strong>
         <div className="usage"><Track><span style={{width:`${percentage}%`}}/></Track><small>{member.weekHours}h de {member.weeklyCapacityHours}h</small></div>
-        <input aria-label={`Capacidade de ${member.name}`} type="number" min={1} max={168} defaultValue={member.weeklyCapacityHours} onBlur={event => { const value=Number(event.target.value); if(value!==member.weeklyCapacityHours) run(()=>api.updateTeamMemberCapacity(team.id,member.userId,value)); }}/>
-        <ActionButton onClick={()=>run(()=>api.removeTeamMember(team.id,member.userId))} title="Remover da equipe" loadingLabel={`Removendo ${member.name} da equipe`}><X size={14}/></ActionButton>
+        <input aria-label={`Capacidade de ${member.name}`} type="number" min={1} max={168} disabled={!access.canEdit} defaultValue={member.weeklyCapacityHours} onBlur={event => { const value=Number(event.target.value); if(value!==member.weeklyCapacityHours) run(()=>api.updateTeamMemberCapacity(team.id,member.userId,value)); }}/>
+        {access.canManageMembers && <ActionButton onClick={()=>run(()=>api.removeTeamMember(team.id,member.userId))} title="Remover da equipe" loadingLabel={`Removendo ${member.name} da equipe`}><X size={14}/></ActionButton>}
       </MemberRow>;
     })}
     {!team.members.length && <Message>Adicione pessoas para definir líder e capacidade.</Message>}
-    {team.isActive && <>
+    {team.isActive && access.canManageMembers && <>
       <AddMember>
         <select aria-label="Adicionar membro à equipe" value={pick} onChange={event=>setPick(event.target.value)}>
           <option value="">Adicionar membro...</option>
@@ -125,12 +127,13 @@ function TeamCard({ team, users, projects, run }: {
       </AddMember>
       {memberFeedback&&<ActionFeedback role="status" $error={memberFeedback.error}>{memberFeedback.message}</ActionFeedback>}
     </>}
-    <Projects><span><FolderKanban size={13}/>Projetos</span>{projects.map(project => <label key={project.id}><input type="checkbox" checked={team.projectIds.includes(project.id)} onChange={event=>run(()=>event.target.checked?api.addProjectTeam(project.id,team.id):api.removeProjectTeam(project.id,team.id))}/>{project.name}</label>)}</Projects>
+    <Projects><span><FolderKanban size={13}/>Projetos</span>{projects.map(project => <label key={project.id}><input type="checkbox" disabled={!previewMode && !project.canManageProject} checked={team.projectIds.includes(project.id)} onChange={event=>run(()=>event.target.checked?api.addProjectTeam(project.id,team.id):api.removeProjectTeam(project.id,team.id))}/>{project.name}</label>)}</Projects>
   </Card>;
 }
 
 export function Teams() {
   const queryClient = useQueryClient();
+  const access=useOrganizationAccess();
   const [name,setName]=useState('');
   const previewTeamData: Team[] = previewTeams.map(team=>({...team,isActive:true,leaderId:team.members[0]?.userId,leaderName:team.members[0]?.name,defaultWeeklyCapacityHours:40,totalWeeklyCapacityHours:team.members.reduce((sum,member)=>sum+member.weeklyCapacityHours,0),projectIds:[previewProject.id],members:team.members.map((member,index)=>({...member,isLeader:index===0}))}));
   const teamsQuery=useQuery<Team[]>({queryKey:['teams'],queryFn:()=>api.getTeams(),enabled:!previewMode,initialData:previewMode?previewTeamData:undefined});
@@ -140,9 +143,9 @@ export function Teams() {
   const create=useMutation({mutationFn:()=>api.createTeam(name,40),onSuccess:()=>{setName('');return queryClient.invalidateQueries({queryKey:['teams']});}});
   const submit=(event:FormEvent)=>{event.preventDefault();if(name.trim())create.mutate();};
   return <Page>
-    <Header><div><h1><Users size={25}/>Equipes</h1><p>Liderança, projetos e capacidade de trabalho em um único lugar.</p></div><CreateArea><Create onSubmit={submit}><label>Nome da nova equipe<input required maxLength={150} placeholder="Nome da nova equipe" value={name} onChange={event=>setName(event.target.value)}/></label><Button as={ActionButton} type="submit" loading={create.isPending} loadingLabel="Criando equipe"><Plus size={15}/>Criar equipe</Button></Create>{create.error&&<ActionFeedback role="alert" $error $compact>{(create.error as Error).message}</ActionFeedback>}</CreateArea></Header>
+    <Header><div><h1><Users size={25}/>Equipes</h1><p>Liderança, projetos e capacidade de trabalho em um único lugar.</p></div>{access.canCreate && <CreateArea><Create onSubmit={submit}><label>Nome da nova equipe<input required maxLength={150} placeholder="Nome da nova equipe" value={name} onChange={event=>setName(event.target.value)}/></label><Button as={ActionButton} type="submit" loading={create.isPending} loadingLabel="Criando equipe"><Plus size={15}/>Criar equipe</Button></Create>{create.error&&<ActionFeedback role="alert" $error $compact>{(create.error as Error).message}</ActionFeedback>}</CreateArea>}</Header>
     {action.error && <ActionFeedback role="alert" $error>{(action.error as Error).message}</ActionFeedback>}
-    <Grid>{teamsQuery.data?.map(team=><TeamCard key={team.id} team={team} users={usersQuery.data??[]} projects={projectsQuery.data??[]} run={run=>action.mutateAsync(run)}/>)}</Grid>
+    <Grid>{teamsQuery.data?.map(team=><TeamCard key={team.id} team={team} users={usersQuery.data??[]} projects={projectsQuery.data??[]} run={run=>action.mutateAsync(run)} access={access}/>)}</Grid>
     {!teamsQuery.isLoading && !teamsQuery.data?.length && <Message>Nenhuma equipe cadastrada.</Message>}
   </Page>;
 }

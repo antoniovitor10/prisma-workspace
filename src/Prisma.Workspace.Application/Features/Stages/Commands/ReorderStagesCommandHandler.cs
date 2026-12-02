@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
 using MediatR;
@@ -34,8 +35,8 @@ public class ReorderStagesCommandHandler : IRequestHandler<ReorderStagesCommand>
             throw new ArgumentException("O projeto especificado não existe.");
 
         if (_access is not null)
-            await _access.EnsureAtLeastAsync(
-                request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, cancellationToken);
+            await _access.EnsureCanAsync(
+                request.ProjectId, request.ActorId, ProjectCapability.ManageBoards, cancellationToken);
 
         var stagesDoProjeto = await _stageRepository.GetByProjectIdAsync(request.ProjectId, cancellationToken);
         var idsDoProjetoSet = stagesDoProjeto.Select(s => s.Id).ToHashSet();

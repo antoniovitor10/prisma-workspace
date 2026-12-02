@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { ActionButton } from '../../components/ActionButton';
 import { ControlScope, Field, MoreFields, fieldErrorText, fieldLabel } from '../../components/DetailBlock';
 import { api } from '../../services/api';
+import { useOrganizationAccess } from '../access/useAccess';
 
 interface Catalog { id: string; name: string; color: string; }
 
@@ -29,6 +30,7 @@ const Add = styled.button`
 `;
 
 export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, points, tagIds, showPoints = true, onChanged }) => {
+  const { canCreate } = useOrganizationAccess();
   const [types, setTypes] = useState<Catalog[]>([]);
   const [tags, setTags] = useState<Catalog[]>([]);
   const [newType, setNewType] = useState('');
@@ -133,7 +135,7 @@ export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, poi
         />
       </Field>}
     </Columns>
-    <MoreFields storageKey="prisma-task-more-taxonomy" label="Criar tipo ou tag" itemId={workItemId}>
+    {canCreate && <MoreFields storageKey="prisma-task-more-taxonomy" label="Criar tipo ou tag" itemId={workItemId}>
       <Columns>
         <AddRow>
           <input placeholder="Novo tipo..." value={newType} onChange={e => setNewType(e.target.value)} />
@@ -144,7 +146,7 @@ export const TaskTaxonomyPanel: React.FC<Props> = ({ workItemId, taskTypeId, poi
           <Add as={ActionButton} type="button" loadingLabel="Criando tag" onClick={createTag}>+ Criar</Add>
         </AddRow>
       </Columns>
-    </MoreFields>
+    </MoreFields>}
     {error && <ErrorText role="alert">{error}</ErrorText>}
     </>
   );

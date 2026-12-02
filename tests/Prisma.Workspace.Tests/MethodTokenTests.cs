@@ -319,7 +319,7 @@ public sealed class MethodTokenTests
             Db.Users.Add(new IdentityUser { Id = LimitedHuman, UserName = LimitedHuman, EmailConfirmed = true });
             Db.OrganizationMembers.Add(new OrganizationMember
             { OrganizationId = OrgId, UserId = LimitedHuman, Role = OrganizationRole.Developer, IsActive = true });
-            Db.ProjectMembers.Add(new ProjectMember { ProjectId = ProjectId, UserId = LimitedHuman, Role = ProjectRole.Member });
+            Db.ProjectMembers.Add(new ProjectMember { ProjectId = ProjectId, UserId = LimitedHuman, Role = ProjectRole.ProjectAdmin });
             Db.PermissionGrants.AddRange(
                 new PermissionGrant { Id = Guid.NewGuid(), OrganizationId = OrgId, UserId = LimitedHuman,
                     Scope = PermissionScope.Project, ScopeId = ProjectId, Permission = PlatformPermission.ManagePermissions, IsAllowed = true },

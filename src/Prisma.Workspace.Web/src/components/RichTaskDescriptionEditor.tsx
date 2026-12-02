@@ -85,6 +85,7 @@ const Footer = styled.footer`display:flex;min-height:36px;align-items:center;jus
 
 interface UploadedImage { attachmentId:string; alt:string; }
 interface Props {
+  readOnly?:boolean;
   value:string;
   workItemId?:string;
   onSave:(html:string)=>Promise<void>|void;
@@ -92,7 +93,7 @@ interface Props {
   onUploadImage?:(file:File)=>Promise<UploadedImage>;
 }
 
-export function RichTaskDescriptionEditor({value,workItemId,onSave,onOpenAttachments,onUploadImage}:Props){
+export function RichTaskDescriptionEditor({value,workItemId,onSave,onOpenAttachments,onUploadImage,readOnly=false}:Props){
   const [expanded,setExpanded]=useState(false);
   const [status,setStatus]=useState<'idle'|'uploading'|'saving'|'saved'|'error'>('idle');
   const [feedback,setFeedback]=useState<string|undefined>();
@@ -146,6 +147,7 @@ export function RichTaskDescriptionEditor({value,workItemId,onSave,onOpenAttachm
       TextAlign.configure({types:['heading','paragraph']}),TaskList,TaskItem.configure({nested:true}),
       Placeholder.configure({placeholder:'Digite aqui os detalhes da tarefa'}),TaskImage.configure({allowBase64:false})],
     content:value||'',
+    editable:!readOnly,
     onUpdate:({editor:instance})=>{latest.current=instance.getHTML();setStatus('idle');setFeedback(undefined);window.clearTimeout(timer.current);timer.current=window.setTimeout(()=>void save(),900);},
     editorProps:{
       attributes:{'aria-label':'Descrição da tarefa',role:'textbox','aria-multiline':'true'},
@@ -187,6 +189,8 @@ export function RichTaskDescriptionEditor({value,workItemId,onSave,onOpenAttachm
     }));
   },[editor,workItemId]);
   hydrateImagesRef.current=hydrateAttachmentImages;
+  // Sem emitir atualização: trocar a permissão não pode disparar gravação.
+  useEffect(()=>{editor?.setEditable(!readOnly,false);},[editor,readOnly]);
   useEffect(()=>{if(editor&&value!==latest.current){latest.current=value;saved.current=value;editor.commands.setContent(value||'',{emitUpdate:false});}},[editor,value]);
   useEffect(()=>{const frame=window.requestAnimationFrame(()=>void hydrateAttachmentImages());return()=>window.cancelAnimationFrame(frame);},[hydrateAttachmentImages,value]);
   useEffect(()=>()=>{for(const objectUrl of imageObjectUrls.current.values())URL.revokeObjectURL(objectUrl);imageObjectUrls.current.clear();},[]);

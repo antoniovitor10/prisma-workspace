@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'styled-components';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fullProjectAccess } from '../features/access/useAccess';
 import { api } from '../services/api';
 import { theme } from '../styles/theme';
 import type { WorkItemDetails } from '../types/scrum';
@@ -39,7 +40,7 @@ describe('TaskDetailDrawer', () => {
 
   it('restaura o valor anterior quando uma edição otimista falha', async () => {
     const details: WorkItemDetails = {
-      id: 'item-1234', number: 42, reference: 'TESTE-42', boardId: 'board', boardName: 'Produto',
+      id: 'item-1234', number: 42, projectId: 'project-1', reference: 'TESTE-42', boardId: 'board', boardName: 'Produto',
       stageId: 'stage-1', stageName: 'Desenvolvimento', workflowStatusId: 'status-1', workflowStatusName: 'Em andamento',
       completedAt: '2026-07-20T11:00:00Z',
       kind: 5, origin: 1, title: 'Título original', priority: 1, participants: [],
@@ -48,6 +49,7 @@ describe('TaskDetailDrawer', () => {
       attachmentsCount: 0, commentsCount: 0, followerIds: [], isFollowing: false,
       links: [], customFields: [], version: 'v1',
     };
+    vi.spyOn(api, 'getProjectAccess').mockResolvedValue(fullProjectAccess);
     vi.spyOn(api, 'getToken').mockReturnValue('jwt');
     vi.spyOn(api, 'getWorkItemDetails').mockResolvedValue(details);
     vi.spyOn(api, 'getBoardStages').mockResolvedValue([{
@@ -67,13 +69,13 @@ describe('TaskDetailDrawer', () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider theme={theme}>
+        <ThemeProvider theme={theme}><MemoryRouter>
           <TaskDetailDrawer
             projectKey="TESTE"
             item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }}
             onOpenChange={vi.fn()}
           />
-        </ThemeProvider>
+        </MemoryRouter></ThemeProvider>
       </QueryClientProvider>,
     );
 
@@ -320,6 +322,7 @@ describe('TaskDetailDrawer', () => {
 
     const heading = await screen.findByRole('heading', { name: 'Título antigo' });
     expect(screen.queryByRole('textbox', { name: 'Editar título' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Prioridade' })).toBeEnabled());
     fireEvent.doubleClick(heading);
 
     const input = screen.getByRole('textbox', { name: 'Editar título' });
@@ -366,7 +369,7 @@ describe('TaskDetailDrawer', () => {
     render(<MemoryRouter><QueryClientProvider client={queryClient}><ThemeProvider theme={theme}><TaskDetailDrawer projectKey='KAN' item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }} onOpenChange={vi.fn()} onOpenSubtask={onOpenSubtask} /></ThemeProvider></QueryClientProvider></MemoryRouter>);
     await screen.findByRole('combobox', { name: 'Tipo' });
     fireEvent.click(screen.getByRole('button', { name: 'Subtarefas' }));
-    fireEvent.change(screen.getByPlaceholderText('Nova subtarefa (somente título)'), { target: { value: 'Nova filha' } });
+    fireEvent.change(await screen.findByPlaceholderText('Nova subtarefa (somente título)'), { target: { value: 'Nova filha' } });
     expect(screen.getByRole('button', { name: 'Adicionar' })).toBeDisabled();
     await screen.findByRole('option', { name: 'Pessoa Elegível' });
     fireEvent.change(screen.getByLabelText('Responsável da subtarefa'), { target: { value: 'person-1' } });
@@ -375,6 +378,39 @@ describe('TaskDetailDrawer', () => {
       title: 'Nova filha', parentId: 'parent-item', projectId: 'project-1', responsibleId: 'person-1',
     })));
     await waitFor(() => expect(onOpenSubtask).toHaveBeenCalledWith('new-child'));
+  });
+
+  it.each([
+    ['somente leitura', { canManageSprint: false }, { edit: false, comment: false, create: false }],
+    ['membro', { canEditTasks: true, canMoveTasks: true, canComment: true, canCreateTasks: true, canLogTime: true }, { edit: true, comment: true, create: true }],
+  ])('%s vê o detalhe só com o que pode fazer', async (_name, access, expected) => {
+    const details: WorkItemDetails = {
+      id: 'locked-item', number: 30, reference: 'KAN-30', projectId: 'project-1', projectKey: 'KAN', boardId: 'board', boardName: 'Produto', kind: 5, origin: 1, title: 'Tarefa vista', responsibleId: 'person-1', priority: 1, participants: [{ userId: 'person-1', displayName: 'Ana' }, { userId: 'person-2', displayName: 'Bia' }], createdAt: '2026-09-22T10:00:00Z', updatedAt: '2026-09-22T10:00:00Z', realizedHours: 0, tags: [], isArchived: false, checklist: [], subtasks: [], attachmentsCount: 0, commentsCount: 0, followerIds: [], isFollowing: false, links: [], customFields: [], version: 'v1',
+    };
+    const getProjectAccess = vi.spyOn(api, 'getProjectAccess').mockResolvedValue(access);
+    vi.spyOn(api, 'getToken').mockReturnValue('jwt'); vi.spyOn(api, 'getWorkItemDetails').mockResolvedValue(details);
+    vi.spyOn(api, 'getProject').mockResolvedValue({ id: 'project-1', methodology: 1, teams: [] }); vi.spyOn(api, 'getProjectSprints').mockResolvedValue([]);
+    vi.spyOn(api, 'getBoardStages').mockResolvedValue([]); vi.spyOn(api, 'getAssignableUsers').mockResolvedValue([]); vi.spyOn(api, 'getAttachments').mockResolvedValue([]); vi.spyOn(api, 'getTaskTypes').mockResolvedValue([]); vi.spyOn(api, 'getTags').mockResolvedValue([]); vi.spyOn(api, 'getComments').mockResolvedValue([]); vi.spyOn(api, 'getTaskEvents').mockResolvedValue([]);
+    vi.spyOn(api, 'getTimeEntriesByWorkItem').mockResolvedValue([]); vi.spyOn(api, 'getRunningTimeEntry').mockResolvedValue(null);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ThemeProvider theme={theme}><TaskDetailDrawer projectKey='KAN' item={{ id: details.id, boardId: details.boardId, boardName: details.boardName, kind: details.kind, title: details.title, priority: details.priority, rank: 1 }} onOpenChange={vi.fn()} /></ThemeProvider></QueryClientProvider></MemoryRouter>);
+    await waitFor(() => expect(getProjectAccess).toHaveBeenCalledWith('project-1'));
+    const priority = await screen.findByRole('combobox', { name: 'Prioridade' });
+    if (expected.edit) await waitFor(() => expect(priority).toBeEnabled()); else expect(priority).toBeDisabled();
+    // Nem o membro atribui, planeja ou arquiva.
+    expect(screen.getByRole('combobox', { name: 'Responsável principal' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Sprint da tarefa' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Arquivar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Novo responsável' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remover responsável Bia' })).not.toBeInTheDocument();
+    expect(Boolean(screen.queryByRole('button', { name: 'Duplicar' }))).toBe(expected.create);
+    expect(Boolean(screen.queryByRole('button', { name: 'Iniciar cronômetro' }))).toBe(expected.edit);
+    expect(screen.queryAllByText('Transferir tarefa').length > 0).toBe(expected.edit);
+    fireEvent.click(screen.getByRole('button', { name: 'Comentários' }));
+    await screen.findByText('Nenhum comentario ainda.');
+    expect(Boolean(screen.queryByPlaceholderText(/Escreva um comentário/))).toBe(expected.comment);
+    fireEvent.click(screen.getByRole('button', { name: 'Subtarefas' }));
+    expect(Boolean(screen.queryByPlaceholderText('Nova subtarefa (somente título)'))).toBe(expected.create);
   });
 
   it('abre uma subtarefa no mesmo detalhe completo da WorkItem', async () => {

@@ -34,7 +34,8 @@ async function openDay(page: Page, f: TimeFactory, date: string) {
   await navigateWithApi(page, [`/api/WorkItems/board/${f.board.id}`],
     () => page.goto(`/boards/${f.board.id}`, { waitUntil: 'domcontentloaded' }));
   await expect(page.getByLabel('Selecionar quadro')).toHaveValue(f.board.id);
-  await expect(page.getByRole('button', { name: `Editar coluna ${f.stage.name}`, exact: true })).toBeVisible();
+  // Quem abre é membro: a coluna aparece, sem os botões de gestão.
+  await expect(page.locator(`[data-stage-id="${f.stage.id}"]`).getByRole('heading', { name: f.stage.name })).toBeVisible();
   const weekly = responseTo(page, 'GET', '/api/TimeEntries/my/weekly');
   await page.getByRole('button', { name: 'Meu Tempo', exact: true }).click();
   const response = await weekly; expect(response.status()).toBe(200);

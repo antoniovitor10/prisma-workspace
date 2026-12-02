@@ -17,7 +17,7 @@ A aba **Sprints** do projeto mostra as sprints, os indicadores (itens concluído
 
 ![Aba Sprints do projeto de demonstração](./imagens/sprints.png)
 
-Gerenciar sprints exige a permissão de gerenciar sprint e pelo menos o papel Membro no projeto.
+Gerenciar sprints exige o perfil Administrador ou Gestor e o papel Gestor no projeto. Os demais veem as sprints.
 
 ## Criar uma sprint {#criar-uma-sprint}
 

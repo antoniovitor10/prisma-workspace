@@ -105,6 +105,61 @@ public class PlatformCrossCuttingTests
         Assert.DoesNotContain("pessoa@example.com", entry.NewValuesJson);
     }
 
+    [Fact]
+    public async Task Auditoria_registra_organizacao_convite_equipe_e_membro_sem_codigo_do_convite()
+    {
+        var organizationId = Guid.NewGuid();
+        var audit = new TestAuditContext("actor-1", "web", "127.0.0.1", "trace-1");
+        await using var db = CreateContext(new TestOrganizationContext(organizationId), audit);
+        var organization = new Organization { Id = organizationId, Name = "Oficina", Slug = "oficina", IsActive = true };
+        var invitation = new OrganizationInvitation
+        {
+            Id = Guid.NewGuid(), OrganizationId = organizationId, Email = "pessoa@example.com",
+            Role = OrganizationRole.TeamMember, TokenHash = "DO-NOT-STORE-IN-AUDIT", InvitedBy = "actor-1",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7), CreatedAt = DateTimeOffset.UtcNow
+        };
+        var team = Team.Criar("Equipe");
+        team.OrganizationId = organizationId;
+        team.AdicionarMembro("user-1", 40);
+        db.AddRange(organization, invitation, team);
+        await db.SaveChangesAsync();
+
+        async Task<AuditLog> LastAsync(string type, string action)
+            => await db.AuditLogs.SingleAsync(x => x.EntityType == type && x.Action == action);
+        foreach (var type in new[] { nameof(Organization), nameof(OrganizationInvitation), nameof(Team), nameof(TeamMember) })
+        {
+            var created = await LastAsync(type, "created");
+            Assert.Equal((organizationId, "actor-1", "web"), (created.OrganizationId, created.UserId, created.Origin));
+        }
+        var invited = await LastAsync(nameof(OrganizationInvitation), "created");
+        Assert.Equal(invitation.Id.ToString(), invited.EntityId);
+        Assert.DoesNotContain("DO-NOT-STORE-IN-AUDIT", invited.NewValuesJson);
+        Assert.DoesNotContain("pessoa@example.com", invited.NewValuesJson);
+        Assert.Contains("\"Role\":6", invited.NewValuesJson);
+        Assert.Contains("user-1", (await LastAsync(nameof(TeamMember), "created")).EntityId);
+
+        organization.Update("Oficina nova", "pt-BR", "America/Sao_Paulo", DayOfWeek.Monday);
+        invitation.AcceptedAt = DateTimeOffset.UtcNow;
+        db.Remove(team.Members.Single());
+        await db.SaveChangesAsync();
+        Assert.Contains("Oficina nova", (await LastAsync(nameof(Organization), "updated")).NewValuesJson);
+        var accepted = await LastAsync(nameof(OrganizationInvitation), "updated");
+        Assert.Contains("AcceptedAt", accepted.NewValuesJson);
+        Assert.DoesNotContain("TokenHash", accepted.NewValuesJson);
+        Assert.Contains("user-1", (await LastAsync(nameof(TeamMember), "deleted")).PreviousValuesJson);
+    }
+
+    [Fact]
+    public async Task Auditoria_de_organizacao_criada_sem_contexto_pertence_a_propria_organizacao()
+    {
+        await using var db = CreateContext(null, new TestAuditContext("actor-1", "web", null, "trace-1"));
+        var organization = Organization.Create("Oficina", "oficina", "actor-1");
+        db.Add(organization);
+        await db.SaveChangesAsync();
+        var entry = await db.AuditLogs.IgnoreQueryFilters().SingleAsync(x => x.EntityType == nameof(Organization));
+        Assert.Equal(organization.Id, entry.OrganizationId);
+    }
+
     [Theory]
     [InlineData("", false)]
     [InlineData("a", false)]

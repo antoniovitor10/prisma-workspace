@@ -323,6 +323,7 @@ public class AppDbContext : IdentityDbContext
     {
         nameof(WorkItem), nameof(ExternalRequest), nameof(Project), nameof(ProjectMember),
         nameof(ProjectTeam), nameof(ProjectCustomFieldDefinition),
+        nameof(Organization), nameof(OrganizationInvitation), nameof(Team), nameof(TeamMember),
         nameof(OrganizationMember), nameof(PermissionGrant), nameof(Sprint), nameof(SprintCapacity),
         nameof(WorkflowStatus), nameof(WorkflowTransition), nameof(Stage), nameof(TimeEntry),
         nameof(OrganizationWorkflowTemplate), nameof(OrganizationWorkflowStatus), nameof(OrganizationWorkflowTransition),
@@ -335,7 +336,7 @@ public class AppDbContext : IdentityDbContext
     private static readonly string[] SensitivePropertyFragments =
     {
         "password", "token", "hash", "secret", "securitystamp", "concurrencystamp",
-        "accesskey", "code", "binary", "contenttype", "requesteremail", "requesterphone"
+        "accesskey", "code", "binary", "contenttype", "email", "requesterphone"
     };
 
     private void CaptureAuditEntries()

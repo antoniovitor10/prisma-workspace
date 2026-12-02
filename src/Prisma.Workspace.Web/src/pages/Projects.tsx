@@ -7,6 +7,7 @@ import { ActionButton } from '../components/ActionButton';
 import { api } from '../services/api';
 import { previewMode, previewProject } from '../preview';
 import { useOrganization } from '../features/organizations/OrganizationState';
+import { useOrganizationAccess } from '../features/access/useAccess';
 import {
   HeaderActions,
   HeaderLead,
@@ -24,6 +25,8 @@ export interface ProjectSummary {
   nature?: number; workType?: number;
   isArchived?: boolean; createdAt?: string; updatedAt?: string; settingsJson?: string;
   defaultBoardId?: string;
+  canCreateTasks?: boolean;
+  canManageProject?: boolean;
   boards: Array<{ id: string; name: string; teamId?: string }>;
   teams: Array<{ id: string; name: string }>;
   members?: Array<{ userId: string; role: number }>;
@@ -77,6 +80,7 @@ export function Projects() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const organizationAccess = useOrganizationAccess();
   const [query, setQuery] = useState('');
   const [natureFilter, setNatureFilter] = useState(0);
   const [workTypeFilter, setWorkTypeFilter] = useState(0);
@@ -169,7 +173,7 @@ export function Projects() {
             {workTypeOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </FilterSelect>
           </ToolbarSurface>
-          <PrimaryAction onClick={() => setOpen(true)}><Plus size={16} />Novo projeto</PrimaryAction>
+          {organizationAccess.canCreate && <PrimaryAction onClick={() => setOpen(true)}><Plus size={16} />Novo projeto</PrimaryAction>}
         </HeaderActions>
       </PageHeader>
       <Grid>
@@ -195,7 +199,7 @@ export function Projects() {
           </Card>
         ))}
       </Grid>
-      {open && (
+      {open && organizationAccess.canCreate && (
         <Overlay onMouseDown={() => setOpen(false)}>
           <Dialog onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
             <h2>Novo projeto</h2>

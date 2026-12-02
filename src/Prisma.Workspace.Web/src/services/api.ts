@@ -1,3 +1,4 @@
+import type { ProjectAccess } from '../features/access/useAccess';
 import type { ExternalForm, ExternalRequestTriageInput } from '../types/portal';
 import type {
   MethodDocument, MethodDocumentRevision, MethodDocumentSummary, SaveMethodDocumentInput, UpdateMethodDocumentHeaderInput,
@@ -429,7 +430,7 @@ export const api = {
     return this.request(`/api/projects/${id}`);
   },
 
-  async getProjectAccess(id: string): Promise<{ canManageSprint: boolean }> {
+  async getProjectAccess(id: string): Promise<Partial<ProjectAccess>> {
     return this.request(`/api/projects/${id}/access`);
   },
 

@@ -33,9 +33,9 @@ public class GetAssignableUsersQueryHandler : IRequestHandler<GetAssignableUsers
             if (request.ForCreation && !await _permissions.HasAsync(request.ActorId,
                     PlatformPermission.Assign, PermissionScope.Project, projectId, ct))
             {
+                await _projectAccess.EnsureAtLeastAsync(projectId, request.ActorId, ProjectRole.Member, ct);
                 await _permissions.EnsureAsync(request.ActorId, PlatformPermission.Create,
                     PermissionScope.Project, projectId, ct);
-                await _projectAccess.EnsureAtLeastAsync(projectId, request.ActorId, ProjectRole.Member, ct);
                 return users.Where(user => user.Id == request.ActorId)
                     .Select(user => new UserDto(user.Id, user.Email, user.UserName, user.DisplayName)).ToList();
             }

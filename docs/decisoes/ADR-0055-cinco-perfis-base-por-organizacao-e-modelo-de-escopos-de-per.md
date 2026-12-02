@@ -24,3 +24,5 @@ substitui: "ADR-0012"
   estruturais, aplica qualquer deny explícito antes de allow explícito, perfis personalizados e perfil-base, e
   usa default deny. Esta decisão sucede D12 e especializa D18, preservando seu modelo híbrido, menor privilégio e
   prevalência de negação explícita. (2026-08-24)
+
+> Emendada pela ADR-0109 (2026-12-01): o perfil geral vale sempre, o papel no projeto só restringe, e são oferecidos quatro perfis e três papéis.

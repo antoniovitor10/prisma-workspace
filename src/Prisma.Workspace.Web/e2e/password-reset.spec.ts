@@ -32,7 +32,7 @@ async function adminSession(request: APIRequestContext) {
 /** Pessoa confirmada e membro da organização, criada pelo convite real. */
 async function createMember(request: APIRequestContext, email: string, password: string) {
   const invitation = await request.post(`${appUrl}/api/organizations/current/invitations`, {
-    headers: await adminSession(request), data: { email, role: 7, expiresInDays: 7 },
+    headers: await adminSession(request), data: { email, role: 6, expiresInDays: 7 },
   });
   expect(invitation.status()).toBe(200);
   const completed = await request.post(`${appUrl}/api/auth/invitation/complete`, {

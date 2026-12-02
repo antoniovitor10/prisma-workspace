@@ -43,6 +43,7 @@ import type { BacklogItem, Sprint, Team, TeamMember } from '../../types/scrum';
 import { buildBurndown, buildVelocity, calculateNetCapacity, calculateSprintProgress } from '../../utils/scrumAnalytics';
 import type { ProjectSummary } from '../../pages/Projects';
 import { ActionButton } from '../../components/ActionButton';
+import { useProjectAccess } from '../access/useAccess';
 
 const SprintBacklogPanel = lazy(() => import('./SprintBacklogPanel'));
 const SprintHistoryPanel = lazy(() => import('./SprintHistoryPanel'));
@@ -457,13 +458,8 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
   const [editForm, setEditForm] = useState({ name: '', goal: '', startDate: '', endDate: '' });
   const [selectedItem, setSelectedItem] = useState<BacklogItem | null>(null);
   const [error, setError] = useState('');
-  const accessQuery = useQuery<{canManageSprint:boolean}>({
-    queryKey:['project-access',project.id],
-    queryFn:()=>api.getProjectAccess(project.id),
-    enabled:!previewMode,
-    initialData:previewMode?{canManageSprint:true}:undefined,
-  });
-  const canManageSprint=accessQuery.data?.canManageSprint===true;
+  const access = useProjectAccess(project.id);
+  const canManageSprint = access.canManageSprint;
   const sprintQuery = useQuery<Sprint[]>({
     queryKey: ['project-sprints', project.id],
     retry: false,
@@ -614,13 +610,13 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
             <div><h3><Target size={15} />Meta da sprint</h3><p>{selectedSprint.goal || 'Meta ainda não definida.'}</p></div>
             <GoalSide>
               <GoalProgress><small><span>Progresso da meta</span><b>{progress}%</b></small><ProgressTrack><ProgressFill $value={progress} /></ProgressTrack></GoalProgress>
-              <div>
+              {canManageSprint && <div>
                 {/* D84: não existe "Iniciar sprint". O estado Ativa vem das datas. */}
                 {(selectedSprint.status < 3 || isExpiredSprint(selectedSprint)) && <Secondary onClick={openEdit}><Pencil size={13} />Editar</Secondary>}
                 {(selectedSprint.status === 2 || isExpiredSprint(selectedSprint)) && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(3)}><CheckCircle2 size={13} />Concluir sprint</Secondary>}
                 {(selectedSprint.status < 3 || isExpiredSprint(selectedSprint)) && <Secondary disabled={statusMutation.isPending} onClick={() => openLifecycle(4)}><Ban size={13} />Cancelar sprint</Secondary>}
                 <Secondary disabled={deleteMutation.isPending} onClick={() => setDeleteOpen(true)}><Trash2 size={13} />Excluir sprint</Secondary>
-              </div>
+              </div>}
             </GoalSide>
           </GoalCard>
           <KpiGrid>
@@ -662,7 +658,7 @@ export function SprintDashboard({ project }: SprintDashboardProps) {
                       sprint={selectedSprint}
                       member={member}
                       workload={sprintItems.filter((item) => item.assigneeIds?.includes(member.userId)).reduce((sum, item) => sum + (item.remainingHours ?? 0), 0)}
-                      readOnly={selectedSprint.status >= 3}
+                      readOnly={selectedSprint.status >= 3 || !canManageSprint}
                       onSave={saveCapacity}
                     />
                   ))}

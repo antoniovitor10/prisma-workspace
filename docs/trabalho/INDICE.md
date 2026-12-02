@@ -139,3 +139,4 @@
 | [ADR-0106](../decisoes/ADR-0106-task-do-metodo-filha-de-historia-do-metodo.md) | Task do método pode ser filha de uma História do método no mesmo quadro; religar à História não é troca de identidade | aceita | 2026-11-27 |
 | [ADR-0107](../decisoes/ADR-0107-card-que-sai-do-backlog-entra-na-sprint-ativa-unica.md) | Card que sai da coluna de backlog entra na única sprint ativa do projeto | aceita | 2026-11-30 |
 | [ADR-0108](../decisoes/ADR-0108-projeto-arquivado-sai-tambem-das-horas-e-relatorios.md) | Projeto arquivado sai também das horas, das equipes e dos relatórios | aceita | 2026-11-30 |
+| [ADR-0109](../decisoes/ADR-0109-perfil-geral-limita-e-projeto-so-restringe.md) | O perfil geral vale sempre e o papel no projeto só restringe; quatro perfis e três papéis oferecidos | aceita | 2026-12-01 |

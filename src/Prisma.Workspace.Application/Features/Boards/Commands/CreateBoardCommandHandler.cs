@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using MediatR;
@@ -40,8 +41,8 @@ public class CreateBoardCommandHandler : IRequestHandler<CreateBoardCommand, Gui
                 request.ProjectId,
                 cancellationToken);
 
-        await _projectAccess.EnsureAtLeastAsync(
-            request.ProjectId, request.OwnerId, ProjectRole.ProjectAdmin, cancellationToken);
+        await _projectAccess.EnsureCanAsync(
+            request.ProjectId, request.OwnerId, ProjectCapability.CreateBoards, cancellationToken);
 
         var project = await _projectRepository.GetByIdAsync(request.ProjectId, cancellationToken)
             ?? throw new ArgumentException("O projeto especificado não existe.");

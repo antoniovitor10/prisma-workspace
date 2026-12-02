@@ -155,7 +155,9 @@ export function MoreFields({ storageKey, label = 'Mais campos', summary, hasValu
     try { localStorage.setItem(storageKey, next ? 'open' : 'closed'); } catch { /* preferência por navegador */ }
   };
   return <MoreWrap>
-    <MoreToggle type="button" aria-expanded={open} aria-controls={id} onClick={toggle}><ChevronDown size={16} aria-hidden="true" /><span>{label}{!open && summary && <small> · {summary}</small>}</span></MoreToggle>
+    {/* Não é <button>: num bloco somente leitura (fieldset desabilitado) ainda precisa abrir. */}
+    <MoreToggle as="span" role="button" tabIndex={0} aria-expanded={open} aria-controls={id} onClick={toggle}
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } }}><ChevronDown size={16} aria-hidden="true" /><span>{label}{!open && summary && <small> · {summary}</small>}</span></MoreToggle>
     <MoreContent id={id} hidden={!open}>{children}</MoreContent>
   </MoreWrap>;
 }

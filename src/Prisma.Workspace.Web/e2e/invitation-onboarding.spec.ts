@@ -11,7 +11,7 @@ test('convite cadastra, confirma e abre a organização; replay é recusado', as
       method: 'POST', headers: { 'Content-Type': 'application/json',
         Authorization: `Bearer ${localStorage.getItem('prisma_workspace_token')}`,
         'X-Organization-Id': localStorage.getItem('prisma_workspace_organization')! },
-      body: JSON.stringify({ email, role: 7, expiresInDays: 7 }),
+      body: JSON.stringify({ email, role: 6, expiresInDays: 7 }),
     });
     if (!response.ok) throw new Error(`Convite falhou: ${response.status}`);
     return response.json();
@@ -53,7 +53,7 @@ test('conta pendente usa a senha existente; concorrência consome convite uma ve
         method: 'POST', headers: { 'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('prisma_workspace_token')}`,
           'X-Organization-Id': localStorage.getItem('prisma_workspace_organization')! },
-        body: JSON.stringify({ email, role: 7, expiresInDays: 7 }),
+        body: JSON.stringify({ email, role: 6, expiresInDays: 7 }),
       });
       if (!response.ok) throw new Error(`Convite falhou: ${response.status}`);
       return response.json();
@@ -84,7 +84,7 @@ test('cadastro não confirmado é concluído pelo convite sem exigir a senha ant
         method: 'POST', headers: { 'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('prisma_workspace_token')}`,
           'X-Organization-Id': localStorage.getItem('prisma_workspace_organization')! },
-        body: JSON.stringify({ email, role: 7, expiresInDays: 7 }),
+        body: JSON.stringify({ email, role: 6, expiresInDays: 7 }),
       });
       if (!response.ok) throw new Error(`Convite falhou: ${response.status}`);
       return response.json();

@@ -2,6 +2,7 @@ import { CheckCheck, Layers3, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import styled from 'styled-components';
 import { BULK_ACTION } from './KanbanBulkActions';
+import { fullProjectAccess, type ProjectAccess } from '../access/useAccess';
 
 const Bar = styled.section`
   display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 12px;
@@ -48,7 +49,8 @@ export function KanbanBulkToolbar({
   feedback,
   onToggleVisible,
   onClear,
-  onApply
+  onApply,
+  can = fullProjectAccess,
 }: {
   selectedCount: number;
   visibleCount: number;
@@ -62,8 +64,19 @@ export function KanbanBulkToolbar({
   onToggleVisible: () => void;
   onClear: () => void;
   onApply: (action: number, targetValue?: string, priority?: number) => Promise<void>;
+  /** O que a pessoa pode fazer no projeto; a lista só mostra as ações permitidas. */
+  can?: Pick<ProjectAccess, 'canMoveTasks' | 'canAssign' | 'canEditTasks' | 'canScheduleSprint'>;
 }) {
-  const [action, setAction] = useState<number>(BULK_ACTION.move);
+  const actions = ([
+    [BULK_ACTION.move, 'Mover para etapa', can.canMoveTasks],
+    [BULK_ACTION.assign, 'Atribuir usuário', can.canAssign],
+    [BULK_ACTION.unassign, 'Remover usuário', can.canAssign],
+    [BULK_ACTION.priority, 'Alterar prioridade', can.canEditTasks],
+    [BULK_ACTION.addTag, 'Adicionar tag', can.canEditTasks],
+    [BULK_ACTION.removeTag, 'Remover tag', can.canEditTasks],
+    [BULK_ACTION.sprint, 'Definir sprint', can.canScheduleSprint],
+  ] as Array<[number, string, boolean]>).filter(([, , allowed]) => allowed);
+  const [action, setAction] = useState<number>(actions[0]?.[0] ?? BULK_ACTION.move);
   const [targetValue, setTargetValue] = useState('');
   const [priority, setPriority] = useState(1);
 
@@ -106,13 +119,7 @@ export function KanbanBulkToolbar({
           <Count><CheckCheck size={13}/>{selectedCount} selecionada(s)</Count>
           <form onSubmit={submit} style={{display:'contents'}}>
             <Select aria-label="Ação em massa" value={action} onChange={e=>setAction(Number(e.target.value))}>
-              <option value={BULK_ACTION.move}>Mover para etapa</option>
-              <option value={BULK_ACTION.assign}>Atribuir usuário</option>
-              <option value={BULK_ACTION.unassign}>Remover usuário</option>
-              <option value={BULK_ACTION.priority}>Alterar prioridade</option>
-              <option value={BULK_ACTION.addTag}>Adicionar tag</option>
-              <option value={BULK_ACTION.removeTag}>Remover tag</option>
-              <option value={BULK_ACTION.sprint}>Definir sprint</option>
+              {actions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </Select>
             {action === BULK_ACTION.priority ? (
               <Select aria-label="Prioridade" value={priority} onChange={e=>setPriority(Number(e.target.value))}>

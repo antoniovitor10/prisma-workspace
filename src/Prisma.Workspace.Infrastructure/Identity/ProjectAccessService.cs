@@ -1,5 +1,6 @@
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,9 @@ using Prisma.Workspace.Infrastructure.Identity.MethodTokens;
 
 namespace Prisma.Workspace.Infrastructure.Identity;
 
+/// <summary>
+/// Acesso da pessoa ao projeto. O papel devolvido já é o efetivo: o do vínculo, limitado pelo perfil geral.
+/// </summary>
 public class ProjectAccessService : IProjectAccessService
 {
     private readonly AppDbContext _context;
@@ -40,46 +44,15 @@ public class ProjectAccessService : IProjectAccessService
                 projectId, userId, PlatformPermission.View, PermissionScope.Project, projectId, cancellationToken);
             if (!targetMembershipOnly) return null;
         }
-        var globalAdmin = await (from userRole in _context.UserRoles
-                                 join role in _context.Roles on userRole.RoleId equals role.Id
-                                 where userRole.UserId == userId
-                                     && (role.Name == "GlobalAdmin" || role.Name == "Administrator")
-                                 select userRole.UserId).AnyAsync(cancellationToken);
-        if (globalAdmin)
+        if (await AccessSnapshot.IsPlatformAdministratorAsync(_context, userId, cancellationToken))
             return ProjectRole.ProjectAdmin;
 
-        var project = await _context.Projects.AsNoTracking()
-            .Where(x => x.Id == projectId)
-            .Select(x => new { x.OrganizationId })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (project is null) return null;
-        var activeOrganizationMember = await _context.OrganizationMembers.AsNoTracking()
-            .Where(x => x.OrganizationId == project.OrganizationId && x.UserId == userId && x.IsActive)
-            .Select(x => (OrganizationRole?)x.Role)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (activeOrganizationMember is null) return null;
+        var snapshot = await LoadAsync(projectId, userId, cancellationToken);
+        if (snapshot?.ProjectRole is null) return null;
         if (!targetMembershipOnly && !await _permissions.HasAsync(userId, PlatformPermission.View,
             PermissionScope.Project, projectId, cancellationToken))
             return null;
-
-        if (activeOrganizationMember is OrganizationRole.Administrator
-            or OrganizationRole.Manager
-            or OrganizationRole.ProjectManager)
-            return ProjectRole.ProjectAdmin;
-
-        var projectMembership = await _context.Projects.AsNoTracking()
-            .Where(x => x.Id == projectId)
-            .Select(x => new
-            {
-                x.OwnerId,
-                Role = x.Members.Where(m => m.UserId == userId).Select(m => (ProjectRole?)m.Role).FirstOrDefault(),
-                HasTeamAccess = x.Teams.Any(link => link.Team.IsActive
-                    && link.Team.Members.Any(member => member.UserId == userId))
-            }).FirstOrDefaultAsync(cancellationToken);
-        if (projectMembership is null) return null;
-        if (projectMembership.OwnerId == userId) return ProjectRole.ProjectAdmin;
-        if (projectMembership.Role is not null) return projectMembership.Role;
-        return projectMembership.HasTeamAccess ? ProjectRole.Member : null;
+        return snapshot.EffectiveProjectRole();
     }
 
     public async Task EnsureAtLeastAsync(Guid projectId, string userId, ProjectRole minimumRole, CancellationToken cancellationToken = default)
@@ -88,6 +61,53 @@ public class ProjectAccessService : IProjectAccessService
             && userId != actor.ActorId) throw new NaoEncontradoException("Projeto");
         var role = await GetRoleAsync(projectId, userId, cancellationToken);
         if (role is null || role.Value < minimumRole) throw new NaoEncontradoException("Projeto");
+    }
+
+    public async Task<bool> CanAsync(Guid projectId, string userId, ProjectCapability capability, CancellationToken cancellationToken = default)
+    {
+        var rule = ProjectCapabilityCatalog.Get(capability);
+        if (_method?.Current is { AuthenticationKind: MethodAuthenticationKind.MethodToken or MethodAuthenticationKind.IntegrationWorker } actor)
+            // O token conserva o papel que já tinha; o teto dele é conferido pelo avaliador do método.
+            return userId == actor.ActorId
+                && await GetRoleAsync(projectId, userId, cancellationToken) is { } tokenRole
+                && tokenRole >= (rule.TokenMinimumRole ?? rule.MinimumRole);
+        // Cobre vínculo, organização ativa e a visão do projeto.
+        if (await GetRoleAsync(projectId, userId, cancellationToken) is null) return false;
+        return await LoadAsync(projectId, userId, cancellationToken) is { } snapshot && snapshot.Can(capability);
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetProjectIdsWithAsync(IEnumerable<Guid> projectIds, string userId,
+        ProjectCapability capability, CancellationToken cancellationToken = default)
+    {
+        var allowed = new HashSet<Guid>();
+        var accessible = await GetAccessibleProjectIdsAsync(projectIds, userId, cancellationToken);
+        if (accessible.Count == 0) return allowed;
+        if (_method?.Current is { AuthenticationKind: MethodAuthenticationKind.MethodToken or MethodAuthenticationKind.IntegrationWorker })
+        {
+            foreach (var id in accessible)
+                if (await CanAsync(id, userId, capability, cancellationToken)) allowed.Add(id);
+            return allowed;
+        }
+        // Os projetos alcançados são sempre do tenant ativo (filtro global).
+        var organizationId = await _context.Projects.AsNoTracking().Where(x => accessible.Contains(x.Id))
+            .Select(x => (Guid?)x.OrganizationId).FirstOrDefaultAsync(cancellationToken);
+        if (organizationId is null) return allowed;
+        var general = await AccessSnapshot.LoadAsync(_context, organizationId.Value, userId, null, cancellationToken);
+        if (general.OrganizationRole is not { } organizationRole) return allowed;
+        var roles = await AccessSnapshot.LoadProjectRolesAsync(
+            _context, accessible.ToArray(), userId, organizationRole, cancellationToken);
+        foreach (var (id, role) in roles)
+            if ((general with { ProjectId = id, ProjectRole = role }).Can(capability)) allowed.Add(id);
+        return allowed;
+    }
+
+    public async Task EnsureCanAsync(Guid projectId, string userId, ProjectCapability capability, CancellationToken cancellationToken = default)
+    {
+        // Papel insuficiente continua respondendo como projeto não encontrado; permissão que falta, como acesso negado.
+        var rule = ProjectCapabilityCatalog.Get(capability);
+        var token = _method?.Current is { AuthenticationKind: MethodAuthenticationKind.MethodToken or MethodAuthenticationKind.IntegrationWorker };
+        await EnsureAtLeastAsync(projectId, userId, token ? rule.TokenMinimumRole ?? rule.MinimumRole : rule.MinimumRole, cancellationToken);
+        if (!await CanAsync(projectId, userId, capability, cancellationToken)) throw new AcessoNegadoException();
     }
 
     public async Task<IReadOnlySet<Guid>> GetAccessibleProjectIdsAsync(
@@ -107,31 +127,18 @@ public class ProjectAccessService : IProjectAccessService
                 && await GetRoleAsync(projectId, userId, cancellationToken) is not null
                 ? new HashSet<Guid> { projectId } : new HashSet<Guid>();
         }
-        var globalAdmin = await (from userRole in _context.UserRoles
-                                 join role in _context.Roles on userRole.RoleId equals role.Id
-                                 where userRole.UserId == userId && (role.Name == "GlobalAdmin" || role.Name == "Administrator")
-                                 select userRole.UserId).AnyAsync(cancellationToken);
-        if (globalAdmin) return ids.ToHashSet();
+        if (await AccessSnapshot.IsPlatformAdministratorAsync(_context, userId, cancellationToken)) return ids.ToHashSet();
 
-        var allowed = await _permissions.GetAllowedProjectIdsAsync(
+        // A permissão efetiva de ver já exige vínculo com o projeto.
+        return await _permissions.GetAllowedProjectIdsAsync(
             userId, PlatformPermission.View, ids, cancellationToken: cancellationToken);
-        if (allowed.Count == 0) return new HashSet<Guid>();
-        var candidates = allowed.ToArray();
-        var projects = await _context.Projects.AsNoTracking()
-            .Where(project => candidates.Contains(project.Id))
-            .Select(project => new
-            {
-                project.Id,
-                project.OwnerId,
-                OrganizationRole = _context.OrganizationMembers
-                    .Where(member => member.OrganizationId == project.OrganizationId && member.UserId == userId && member.IsActive)
-                    .Select(member => (OrganizationRole?)member.Role).FirstOrDefault(),
-                IsMember = project.Members.Any(member => member.UserId == userId),
-                HasTeamAccess = project.Teams.Any(link => link.Team.IsActive && link.Team.Members.Any(member => member.UserId == userId))
-            }).ToListAsync(cancellationToken);
-        return projects.Where(project => project.OrganizationRole is not null
-                && (project.OrganizationRole is OrganizationRole.Administrator or OrganizationRole.Manager or OrganizationRole.ProjectManager
-                    || project.OwnerId == userId || project.IsMember || project.HasTeamAccess))
-            .Select(project => project.Id).ToHashSet();
+    }
+
+    private async Task<AccessSnapshot?> LoadAsync(Guid projectId, string userId, CancellationToken ct)
+    {
+        var organizationId = await _context.Projects.AsNoTracking().Where(x => x.Id == projectId)
+            .Select(x => (Guid?)x.OrganizationId).FirstOrDefaultAsync(ct);
+        return organizationId is null ? null
+            : await AccessSnapshot.LoadAsync(_context, organizationId.Value, userId, projectId, ct);
     }
 }

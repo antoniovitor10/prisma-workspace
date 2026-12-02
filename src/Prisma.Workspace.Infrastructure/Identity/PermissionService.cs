@@ -8,6 +8,10 @@ using Prisma.Workspace.Application.Features.MethodSecurity;
 
 namespace Prisma.Workspace.Infrastructure.Identity;
 
+/// <summary>
+/// Permissão efetiva da pessoa. Nos escopos de projeto, tarefa e relatório de projeto, combina o
+/// perfil geral com o papel no projeto: o papel só restringe.
+/// </summary>
 public class PermissionService : IPermissionService
 {
     private readonly AppDbContext _context;
@@ -30,32 +34,20 @@ public class PermissionService : IPermissionService
         if (_method?.Current is { AuthenticationKind: MethodAuthenticationKind.MethodToken or MethodAuthenticationKind.IntegrationWorker } actor)
             return userId == actor.ActorId && _methodPermissions is not null
                 && await _methodPermissions.HasAsync(actor, permission, scope, scopeId, cancellationToken);
-        var organizationId = _organizationContext.OrganizationId;
-        if (organizationId is null)
+        if (_organizationContext.OrganizationId is not { } organizationId)
             return false;
 
-        var member = await _context.OrganizationMembers
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.OrganizationId == organizationId
-                && x.UserId == userId && x.IsActive, cancellationToken);
-        if (member is null)
-            return false;
+        var projectId = scopeId;
+        if (scope == PermissionScope.WorkItem && scopeId is not null)
+        {
+            projectId = await _context.WorkItems.AsNoTracking().Where(x => x.Id == scopeId)
+                .Select(x => (Guid?)x.Board.ProjectId).FirstOrDefaultAsync(cancellationToken);
+            if (projectId is null) return false;
+        }
+        else if (!IsProjectScope(scope)) projectId = null;
 
-        var grants = await _context.PermissionGrants
-            .AsNoTracking()
-            .Where(x => x.OrganizationId == organizationId
-                && x.UserId == userId
-                && x.Permission == permission
-                && ((x.Scope == PermissionScope.Organization && x.ScopeId == null)
-                    || (x.Scope == scope && x.ScopeId == scopeId)))
-            .Select(x => x.IsAllowed)
-            .ToListAsync(cancellationToken);
-
-        if (grants.Any(x => !x))
-            return false;
-        if (grants.Any(x => x))
-            return true;
-        return RolePermissionCatalog.Allows(member.Role, permission, scope);
+        return (await AccessSnapshot.LoadAsync(_context, organizationId, userId, projectId, cancellationToken))
+            .Allows(permission, scope, scopeId);
     }
 
     public async Task<IReadOnlySet<Guid>> GetAllowedProjectIdsAsync(
@@ -77,23 +69,17 @@ public class PermissionService : IPermissionService
                 allowed.Add(projectId);
             return allowed;
         }
-        var role = await _context.OrganizationMembers.AsNoTracking()
-            .Where(member => member.OrganizationId == organizationId && member.UserId == userId && member.IsActive)
-            .Select(member => (OrganizationRole?)member.Role).FirstOrDefaultAsync(cancellationToken);
-        if (role is null) return allowed;
-        var grants = await _context.PermissionGrants.AsNoTracking()
-            .Where(grant => grant.OrganizationId == organizationId && grant.UserId == userId
-                && grant.Permission == permission
-                && ((grant.Scope == PermissionScope.Organization && grant.ScopeId == null)
-                    || (grant.Scope == scope && grant.ScopeId.HasValue && ids.Contains(grant.ScopeId.Value))))
-            .Select(grant => new { grant.ScopeId, grant.IsAllowed }).ToListAsync(cancellationToken);
-        var defaultAllowed = RolePermissionCatalog.Allows(role.Value, permission, scope);
+        var general = await AccessSnapshot.LoadAsync(_context, organizationId, userId, null, cancellationToken);
+        if (general.OrganizationRole is not { } role) return allowed;
+        var roles = IsProjectScope(scope)
+            ? await AccessSnapshot.LoadProjectRolesAsync(_context, ids, userId, role, cancellationToken)
+            : [];
         foreach (var id in ids)
         {
-            var applicable = grants.Where(grant => grant.ScopeId == null || grant.ScopeId == id).ToList();
-            if (!applicable.Any(grant => !grant.IsAllowed)
-                && (applicable.Any(grant => grant.IsAllowed) || defaultAllowed))
-                allowed.Add(id);
+            var snapshot = IsProjectScope(scope)
+                ? general with { ProjectId = id, ProjectRole = roles.TryGetValue(id, out var value) ? value : null }
+                : general;
+            if (snapshot.Allows(permission, scope, id)) allowed.Add(id);
         }
         return allowed;
     }
@@ -108,4 +94,8 @@ public class PermissionService : IPermissionService
         if (!await HasAsync(userId, permission, scope, scopeId, cancellationToken))
             throw new AcessoNegadoException();
     }
+
+    // O escopo de relatório usa o projeto como identificador.
+    private static bool IsProjectScope(PermissionScope scope)
+        => scope is PermissionScope.Project or PermissionScope.Report;
 }

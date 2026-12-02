@@ -101,8 +101,23 @@ describe('configurações do projeto por categoria', () => {
     expect(projectMemberSuccessMessage(true)).toBe('Papel do membro atualizado.');
   });
 
+  it('quem não administra o projeto vê tudo bloqueado', async () => {
+    vi.spyOn(api, 'getProjectAccess').mockResolvedValue({ canEditTasks: true });
+    renderSettings();
+    expect(await screen.findByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Nome' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Arquivar projeto' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pessoas e equipes' }));
+    const role = screen.getByRole('combobox', { name: 'Papel do novo membro' });
+    expect(role).toBeDisabled();
+    expect(Array.from(role.querySelectorAll('option'), option => option.textContent)).toEqual(['Somente leitura', 'Membro', 'Gestor']);
+    await waitFor(() => expect(api.getProjectAccess).toHaveBeenCalled());
+    expect(role).toBeDisabled();
+  });
+
   it('mostra erro de ação e limpa o alerta após nova tentativa bem-sucedida', async () => {
     renderSettings('/projects/project-1/settings?secao=classificacao');
+    await waitFor(() => expect(screen.getByPlaceholderText('Nome do campo')).toBeEnabled());
     fireEvent.change(screen.getByPlaceholderText('Nome do campo'), { target: { value: 'Código interno' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sem permissão para alterar campos.');
@@ -164,9 +179,9 @@ describe('configurações do projeto por categoria', () => {
 
     expect(await screen.findByText('Responsável Teste')).toBeInTheDocument();
     expect(screen.queryByRole('combobox',{name:'Papel de Responsável Teste'})).not.toBeInTheDocument();
-    expect(screen.getByTitle('O responsável principal sempre administra o projeto')).toHaveTextContent('Administrador');
-    expect(screen.queryByRole('combobox',{name:'Papel de Gestora Teste'})).not.toBeInTheDocument();
-    expect(screen.getByTitle('O perfil Gestor da organização concede administração do projeto')).toHaveTextContent('pela organização');
+    expect(screen.getByTitle('O responsável principal é Gestor no projeto, dentro do que o perfil geral permite')).toHaveTextContent('Gestor');
+    // O Gestor da organização pode ser limitado por um papel menor neste projeto.
+    expect(screen.getByRole('combobox',{name:'Papel de Gestora Teste'})).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('combobox',{name:'Papel de Pessoa Teste'}),{target:{value:'1'}});
 

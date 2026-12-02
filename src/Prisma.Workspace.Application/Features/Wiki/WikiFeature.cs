@@ -1,4 +1,5 @@
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -27,16 +28,13 @@ public record WikiPageDto(
 
 internal static class WikiAccess
 {
-    public const ProjectRole Editor = ProjectRole.Member; // >= Member edita; Viewer só lê.
-
-    public static async Task<ProjectRole> EnsureViewerAndGetRoleAsync(
+    /// <summary>Garante a leitura e informa se a pessoa também edita.</summary>
+    public static async Task<bool> EnsureViewerAndCanEditAsync(
         IProjectAccessService access, Guid projectId, string userId, CancellationToken ct)
     {
         await access.EnsureAtLeastAsync(projectId, userId, ProjectRole.Viewer, ct);
-        return await access.GetRoleAsync(projectId, userId, ct) ?? ProjectRole.Viewer;
+        return await access.CanAsync(projectId, userId, ProjectCapability.EditWiki, ct);
     }
-
-    public static bool PodeEditar(ProjectRole role) => (int)role >= (int)Editor;
 }
 
 internal static class WikiMapper
@@ -78,9 +76,9 @@ public class GetWikiTreeQueryHandler : IRequestHandler<GetWikiTreeQuery, IReadOn
 
     public async Task<IReadOnlyList<WikiTreeNodeDto>> Handle(GetWikiTreeQuery request, CancellationToken ct)
     {
-        var role = await WikiAccess.EnsureViewerAndGetRoleAsync(_access, request.ProjectId, request.ActorId, ct);
+        var canEdit = await WikiAccess.EnsureViewerAndCanEditAsync(_access, request.ProjectId, request.ActorId, ct);
 
-        if (!request.IncludeTrash && !await _wiki.HasAnyAsync(request.ProjectId, ct) && WikiAccess.PodeEditar(role))
+        if (!request.IncludeTrash && !await _wiki.HasAnyAsync(request.ProjectId, ct) && canEdit)
         {
             var inicio = WikiPage.Create(request.ProjectId, null, "Início", request.ActorId, 10);
             await _wiki.AddAsync(inicio, ct);
@@ -113,12 +111,12 @@ public class GetWikiPageQueryHandler : IRequestHandler<GetWikiPageQuery, WikiPag
 
     public async Task<WikiPageDto> Handle(GetWikiPageQuery request, CancellationToken ct)
     {
-        var role = await WikiAccess.EnsureViewerAndGetRoleAsync(_access, request.ProjectId, request.ActorId, ct);
+        var canEdit = await WikiAccess.EnsureViewerAndCanEditAsync(_access, request.ProjectId, request.ActorId, ct);
         var page = await LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var names = await _users.GetDisplayNamesAsync(
             new[] { page.UpdatedByUserId, page.LockedByUserId ?? string.Empty }
                 .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList(), ct);
-        return WikiMapper.Page(page, request.ActorId, WikiAccess.PodeEditar(role), names);
+        return WikiMapper.Page(page, request.ActorId, canEdit, names);
     }
 
     internal static async Task<WikiPage> LoadAsync(IWikiRepository wiki, Guid projectId, Guid pageId, CancellationToken ct)
@@ -147,7 +145,7 @@ public class CreateWikiPageCommandHandler : IRequestHandler<CreateWikiPageComman
 
     public async Task<WikiPageDto> Handle(CreateWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
 
         if (request.ParentPageId is not null)
         {
@@ -183,7 +181,7 @@ public class RenameWikiPageCommandHandler : IRequestHandler<RenameWikiPageComman
 
     public async Task<WikiPageDto> Handle(RenameWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         page.Rename(request.Title, request.ActorId);
         await _wiki.SaveAsync(ct);
@@ -211,7 +209,7 @@ public class SaveWikiContentCommandHandler : IRequestHandler<SaveWikiContentComm
 
     public async Task<WikiPageDto> Handle(SaveWikiContentCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         var now = DateTimeOffset.UtcNow;
         // Adquire/renova a trava para o autor (falha se travada por outra pessoa).
@@ -249,7 +247,7 @@ public class MoveWikiPageCommandHandler : IRequestHandler<MoveWikiPageCommand, W
 
     public async Task<WikiPageDto> Handle(MoveWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var pages = await _wiki.GetTreeAsync(request.ProjectId, true, ct);
         var page = pages.FirstOrDefault(x => x.Id == request.PageId && !x.IsDeleted)
             ?? throw new DomainException("Página do wiki não encontrada.");
@@ -303,7 +301,7 @@ public class AcquireWikiLockCommandHandler : IRequestHandler<AcquireWikiLockComm
 
     public async Task<WikiLockDto> Handle(AcquireWikiLockCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
         page.AdquirirTrava(request.ActorId, DateTimeOffset.UtcNow);
         await _wiki.SaveAsync(ct);
@@ -324,9 +322,10 @@ public class ReleaseWikiLockCommandHandler : IRequestHandler<ReleaseWikiLockComm
 
     public async Task<Unit> Handle(ReleaseWikiLockCommand request, CancellationToken ct)
     {
-        var role = await WikiAccess.EnsureViewerAndGetRoleAsync(_access, request.ProjectId, request.ActorId, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
+        var role = await _access.GetRoleAsync(request.ProjectId, request.ActorId, ct);
         var page = await GetWikiPageQueryHandler.LoadAsync(_wiki, request.ProjectId, request.PageId, ct);
-        if (request.Force && (int)role >= (int)ProjectRole.ProductOwner)
+        if (request.Force && role >= ProjectRole.ProductOwner)
             page.ForcarLiberarTrava();
         else
             page.LiberarTrava(request.ActorId);
@@ -350,7 +349,7 @@ public class DeleteWikiPageCommandHandler : IRequestHandler<DeleteWikiPageComman
 
     public async Task<Unit> Handle(DeleteWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var pages = await _wiki.GetTreeAsync(request.ProjectId, true, ct);
         var page = pages.FirstOrDefault(x => x.Id == request.PageId && !x.IsDeleted)
             ?? throw new DomainException("Página do wiki não encontrada.");
@@ -374,7 +373,7 @@ public class RestoreWikiPageCommandHandler : IRequestHandler<RestoreWikiPageComm
 
     public async Task<Unit> Handle(RestoreWikiPageCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, WikiAccess.Editor, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.EditWiki, ct);
         var pages = await _wiki.GetTreeAsync(request.ProjectId, true, ct);
         var page = pages.FirstOrDefault(x => x.Id == request.PageId && x.IsDeleted)
             ?? throw new DomainException("Página não está na lixeira.");

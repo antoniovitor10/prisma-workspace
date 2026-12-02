@@ -59,7 +59,7 @@ A opção só aparece para quem pode criar: quem ainda não tem organização ou
 
 ## Trocar de organização {#trocar-organizacao}
 
-Quando você participa de duas ou mais organizações, a barra superior mostra o seletor **Selecionar organização**. Ao trocar, o Prisma abre o Início da organização escolhida (ou Solicitações, para o perfil Solicitante externo).
+Quando você participa de duas ou mais organizações, a barra superior mostra o seletor **Selecionar organização**. Ao trocar, o Prisma abre o Início da organização escolhida (ou Solicitações, para o perfil Externo).
 
 ## Configurações da organização {#configuracoes-da-organizacao}
 
@@ -76,7 +76,7 @@ Abra pelo menu da conta > **Configurações**. A opção aparece para quem admin
 ## Convidar pessoas {#convidar-pessoas}
 
 1. Em **Configurações**, vá até **Membros**.
-2. Preencha **E-mail** e escolha o **Perfil** (o padrão é Membro da equipe).
+2. Preencha **E-mail** e escolha o **Perfil** (o padrão é Membro).
 3. Clique em **Gerar convite**.
 4. O link aparece com o botão **Copiar convite**. O convite vale 7 dias.
 
@@ -93,17 +93,17 @@ Se a instalação não tem e-mail configurado, o Prisma avisa: "Não foi possív
 
 ## Perfis da organização {#perfis}
 
-| Perfil | Para quem |
+| Perfil | O que pode |
 |---|---|
-| Administrador | administra a organização e todos os projetos |
-| Gestor | administra todos os projetos |
-| Gerente de projeto | administra todos os projetos |
-| Scrum Master | conduz sprints nos projetos em que tem acesso |
-| Product Owner | prioriza o backlog nos projetos em que tem acesso |
-| Membro da equipe | trabalha nas tarefas dos projetos em que tem acesso |
-| Desenvolvedor | trabalha nas tarefas dos projetos em que tem acesso |
-| Solicitante externo | só abre e acompanha Solicitações; não vê Início, Meu trabalho nem Projetos |
-| Cliente | vê, comenta e consulta relatórios |
-| Visualizador | vê e consulta relatórios |
+| Administrador | tudo na organização e em todos os projetos |
+| Gestor | administra todos os projetos, equipes, clientes, etiquetas e membros; não mexe em Administrador nem nas configurações da organização |
+| Membro | cria, edita e move tarefas, comenta, aponta horas e edita a wiki nos projetos em que tem acesso |
+| Externo | só abre e acompanha Solicitações; não vê Início, Meu trabalho nem Projetos |
 
-Administrador, Gestor e Gerente de projeto administram todos os projetos da organização. Os demais perfis só enxergam os projetos aos quais receberam acesso (veja [Dar acesso ao projeto](/ajuda/organizacao-e-equipes/projetos#dar-acesso-ao-projeto)).
+O perfil vale sempre. O papel no projeto só limita: ele nunca dá mais do que o perfil permite (veja [Papéis no projeto](/ajuda/organizacao-e-equipes/projetos#papeis-no-projeto)).
+
+O Membro não atribui tarefa a outra pessoa, não planeja sprint nem ordena o backlog, não faz triagem de solicitações e não cria nem configura projeto, quadro, coluna, equipe, cliente, etiqueta ou tipo. Nos relatórios, vê só os próprios dados. Ele pode assumir a própria tarefa e escolher a sprint ao criar o card.
+
+### Perfis antigos {#perfis-antigos}
+
+Gerente de projeto, Scrum Master, Product Owner, Desenvolvedor, Cliente e Visualizador aparecem com "(perfil antigo)" para quem já os tinha. Eles continuam valendo e podem ser trocados por um dos quatro atuais, mas não são escolhidos de novo. Para deixar alguém só vendo um projeto, use o perfil Membro com o papel **Somente leitura**.

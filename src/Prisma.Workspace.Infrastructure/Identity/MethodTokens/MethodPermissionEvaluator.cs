@@ -69,14 +69,11 @@ public sealed class MethodPermissionEvaluator(AppDbContext db, TimeProvider cloc
                 TeamMember = x.Teams.Any(t => t.Team.IsActive && t.Team.Members.Any(m => m.UserId == userId))
             }).SingleOrDefaultAsync(ct);
         if (project is null) return false;
-        var admin = member.Role is OrganizationRole.Administrator or OrganizationRole.Manager or OrganizationRole.ProjectManager
-            || project.OwnerId == userId
-            || await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id
-                      where ur.UserId == userId && (r.Name == "GlobalAdmin" || r.Name == "Administrator")
-                      select ur.UserId).AnyAsync(ct);
-        var role = admin ? ProjectRole.ProjectAdmin : project.Role ?? (project.TeamMember ? ProjectRole.Member : (ProjectRole?)null);
-        if (role is null || role == ProjectRole.Viewer && permission is not (PlatformPermission.View or PlatformPermission.Comment or PlatformPermission.ViewReport))
-            return false;
+        var role = await AccessSnapshot.IsPlatformAdministratorAsync(db, userId, ct)
+            ? ProjectRole.ProjectAdmin
+            : ProjectRolePolicy.Resolve(member.Role, project.OwnerId == userId, project.Role, project.TeamMember);
+        // Mesma regra das pessoas: o papel no projeto limita o que a delegação alcança.
+        if (role is null || !ProjectRolePolicy.Allows(role.Value, permission)) return false;
         // Leitura de regras de delegação, nunca chamada a PermissionService como se o emissor fosse o ator.
         var grants = await db.PermissionGrants.IgnoreQueryFilters().AsNoTracking().Where(x => x.OrganizationId == organizationId
             && x.UserId == userId && (x.Permission == permission || x.Permission == PlatformPermission.View)

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Features.Workflow;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -68,7 +69,7 @@ public sealed class CreateSavedFilterCommandHandler
         }
 
         var board = await ProductivityAccess.GetBoardAsync(_repository, request.BoardId, ct);
-        await _access.EnsureAtLeastAsync(board.ProjectId, request.UserId, ProjectRole.Member, ct);
+        await _access.EnsureAtLeastAsync(board.ProjectId, request.UserId, ProjectRole.Viewer, ct);
         var filter = new SavedFilter
         {
             Id = Guid.NewGuid(),
@@ -96,7 +97,7 @@ public sealed class DeleteSavedFilterCommandHandler : IRequestHandler<DeleteSave
     public async Task Handle(DeleteSavedFilterCommand request, CancellationToken ct)
     {
         var board = await ProductivityAccess.GetBoardAsync(_repository, request.BoardId, ct);
-        await _access.EnsureAtLeastAsync(board.ProjectId, request.UserId, ProjectRole.Member, ct);
+        await _access.EnsureAtLeastAsync(board.ProjectId, request.UserId, ProjectRole.Viewer, ct);
         await _repository.DeleteFilterAsync(request.BoardId, request.Id, request.UserId, ct);
     }
 }
@@ -455,6 +456,9 @@ public sealed class BulkWorkItemsCommandHandler : IRequestHandler<BulkWorkItemsC
         await _access.EnsureAtLeastAsync(projectId, request.ActorId, ProjectRole.Member, ct);
         await _permissions.EnsureAsync(
             request.ActorId, PermissionFor(request.Action), PermissionScope.Project, projectId, ct);
+        // Trocar a sprint em lote é planejar, não editar tarefa.
+        if (request.Action == BulkActionType.SetSprint)
+            await _access.EnsureCanAsync(projectId, request.ActorId, ProjectCapability.ScheduleSprint, ct);
 
         var ids = request.WorkItemIds.Distinct().ToArray();
         var items = await _repository.GetItemsAsync(request.BoardId, ids, ct);
@@ -701,7 +705,7 @@ internal static class ProductivityAccess
         CancellationToken ct)
     {
         var projectId = board.ProjectId;
-        await access.EnsureAtLeastAsync(projectId, actorId, ProjectRole.ProjectAdmin, ct);
+        await access.EnsureCanAsync(projectId, actorId, ProjectCapability.ManageBoards, ct);
         await permissions.EnsureAsync(actorId, permission, PermissionScope.Project, projectId, ct);
     }
 }

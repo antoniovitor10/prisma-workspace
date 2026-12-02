@@ -81,7 +81,7 @@ describe('metodologia suspensa na interface', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Novo projeto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo projeto' }));
 
     expect(screen.getByRole('combobox', { name: 'Natureza' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Tipo de Trabalho' })).toBeInTheDocument();

@@ -278,13 +278,14 @@ test('L07 leitor não edita nem arquiva tarefa pela UI ou API', async ({ page, r
       localStorage.setItem('prisma_workspace_organization', session.organizationId);
     }, viewer);
     await openTask(page, f.projectId, original.id);
-    const denied = responseTo(page, 'PUT', `/api/WorkItems/${original.id}`);
-    await editTitle(page, f.name('UI negada'));
-    expect((await denied).status()).toBe(404);
-    await expect(dialog(page)).toContainText('Falha ao salvar');
-    const archived = responseTo(page, 'DELETE', `/api/WorkItems/${original.id}`);
-    await dialog(page).getByRole('button', { name: 'Arquivar', exact: true }).click();
-    expect((await archived).status()).toBe(404);
+    // A tela não oferece o que a API recusa acima.
+    await expect(heading(page)).toHaveText(before.title);
+    await expect(dialog(page).getByRole('button', { name: 'Editar título', exact: true })).toHaveCount(0);
+    await heading(page).dblclick();
+    await expect(dialog(page).getByRole('textbox', { name: 'Editar título', exact: true })).toHaveCount(0);
+    await expect(dialog(page).getByTitle('Seguir tarefa')).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Arquivar', exact: true })).toHaveCount(0);
+    await expect(dialog(page).getByRole('button', { name: 'Duplicar', exact: true })).toHaveCount(0);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(heading(page)).toHaveText(before.title);
     expect(await task(f, original.id)).toMatchObject({ title: before.title, isArchived: false, version: before.version });

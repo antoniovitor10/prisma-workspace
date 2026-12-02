@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Prisma.Workspace.Application.Common.Exceptions;
 using Prisma.Workspace.Application.Interfaces;
+using Prisma.Workspace.Domain.Authorization;
 using Prisma.Workspace.Domain.Entities;
 using Prisma.Workspace.Domain.Enums;
 using Prisma.Workspace.Domain.Exceptions;
@@ -69,7 +70,7 @@ public class UpdateProjectCommandHandler : IRequestHandler<UpdateProjectCommand>
 
     public async Task Handle(UpdateProjectCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdWithMembersAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var owner = await _organizations.GetMemberAsync(
@@ -142,7 +143,7 @@ public class SetProjectArchivedCommandHandler : IRequestHandler<SetProjectArchiv
 
     public async Task Handle(SetProjectArchivedCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ArchiveProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         if (request.Archived) project.Archive(); else project.Reactivate();
@@ -164,7 +165,7 @@ public class RemoveProjectMemberCommandHandler : IRequestHandler<RemoveProjectMe
 
     public async Task Handle(RemoveProjectMemberCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdWithMembersAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         DomainException.Garantir(project.OwnerId != request.UserId,
@@ -231,7 +232,7 @@ public class UpsertProjectCustomFieldCommandHandler : IRequestHandler<UpsertProj
 
     public async Task<Guid> Handle(UpsertProjectCustomFieldCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var field = request.FieldId.HasValue
@@ -273,7 +274,7 @@ public class DisableProjectCustomFieldCommandHandler : IRequestHandler<DisablePr
 
     public async Task Handle(DisableProjectCustomFieldCommand request, CancellationToken ct)
     {
-        await _access.EnsureAtLeastAsync(request.ProjectId, request.ActorId, ProjectRole.ProjectAdmin, ct);
+        await _access.EnsureCanAsync(request.ProjectId, request.ActorId, ProjectCapability.ManageProject, ct);
         var project = await _projects.GetByIdAsync(request.ProjectId, ct)
             ?? throw new NaoEncontradoException("Projeto");
         var field = project.CustomFields.FirstOrDefault(x => x.Id == request.FieldId)

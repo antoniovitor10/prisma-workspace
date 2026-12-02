@@ -33,4 +33,4 @@ Escolha a pessoa em **Adicionar membro...** e clique em **Adicionar**. A tabela 
 
 ## Vincular a projetos {#vincular-a-projetos}
 
-Marque os projetos na lista **Projetos** do cartão da equipe (ou, no projeto, em **Configurações** > **Pessoas e equipes**, marque **Usar no projeto**). Todos os membros de uma equipe ativa vinculada ganham acesso de Membro ao projeto.
+Marque os projetos na lista **Projetos** do cartão da equipe (ou, no projeto, em **Configurações** > **Pessoas e equipes**, marque **Usar no projeto**). Todos os membros de uma equipe ativa vinculada ganham o papel Membro no projeto, dentro do que o perfil de cada um permite. Criar e configurar equipes é do Administrador e do Gestor.
