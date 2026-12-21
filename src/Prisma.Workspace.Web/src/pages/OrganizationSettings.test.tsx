@@ -46,12 +46,6 @@ describe('OrganizationSettings', () => {
     }]);
     // Os painéis auxiliares também consultam a API; o teste não depende de rede real.
     vi.spyOn(api, 'getOrganizationWorkflowTemplates').mockResolvedValue([]);
-    vi.spyOn(api, 'request').mockResolvedValue({
-      enabled: false,
-      isPlatformAdministrator: false,
-      canAdministerOrganization: false,
-      remainingTokens: null,
-    });
     const updateMember = vi.spyOn(api, 'updateOrganizationMember').mockResolvedValue(undefined);
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

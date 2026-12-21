@@ -61,40 +61,29 @@ Valores desta frontmatter descrevem tokens existentes; não substituem o objeto 
 
 Inter é a família de interface, com fallback de sistema. A escala existente usa
 12, 14, 16, 18, 24 e 32px. Instrument Serif continua disponível no tema para as
-superfícies que já o usam. No assistente, rótulos usam 12px, respostas 14px com
-entrelinha 1.6 e títulos de seção 24px. Textos e identificadores longos quebram linha.
+superfícies que já o usam. Textos e identificadores longos quebram linha.
 
 ## Layout
 
 Espaçamento deriva da escala de 4px, com controles agrupados por finalidade.
-O chat lateral mede até 480px; expandido, até 1100px, com histórico de 230px.
-Em até 768px, ocupa a tela e oferece histórico recolhível. Em até 480px, cada
-seletor tem sua própria linha. A resposta rola independentemente do compositor.
 Administração mantém poucos campos principais e detalhes expansíveis.
 
 ## Elevation & Depth
 
-A interface usa separação por bordas e superfícies. O painel flutuante usa shadow.lg
-do tema existente. Não introduzir materiais simulados ou sombras novas como identidade.
+A interface usa separação por bordas e superfícies. Não introduzir materiais simulados ou sombras novas como identidade.
 
 ## Shapes
 
-Controles usam radius.md; o painel desktop usa radius.lg. No mobile, o painel é
-retangular e ocupa a tela. Campos do assistente mantêm foco visível e altura de
-42px ou mais; formulários de conexão usam 44px.
+Controles usam radius.md; painéis no desktop usam radius.lg. Campos mantêm foco visível.
 
 ## Components
 
 A ação principal usa azul e texto branco; ações secundárias usam a superfície e
 borda do tema. Ações textuais têm sublinhado e foco visível. Estados de carregamento,
 erro, falta de login e indisponibilidade devem indicar uma ação possível.
-Seletores do chat representam a conversa; configuração e credenciais ficam na
-administração. O histórico deve permanecer acessível sem consumir toda a leitura.
 
 ## Do's and Don'ts
 
 - Reutilizar tokens D68 e respeitar tema claro/escuro, contraste e teclado.
-- Preservar nomes das conexões para distinguir contas do mesmo provedor.
-- Bloquear mudanças enquanto a conversa gera uma resposta.
-- Não introduzir ícones, emojis, bibliotecas ou identidade visual novos nesta extensão.
-- Não copiar recursos externos sem contrato aprovado nem apresentar limites de assinatura como medidos.
+- Não introduzir ícones, emojis, bibliotecas ou identidade visual novos.
+- Não copiar recursos externos sem contrato aprovado.

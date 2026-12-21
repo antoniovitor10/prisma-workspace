@@ -82,7 +82,7 @@ describe('perfis e papéis oferecidos', () => {
     ]);
     vi.spyOn(api, 'getPermissionGrants').mockResolvedValue([]);
     vi.spyOn(api, 'getOrganizationWorkflowTemplates').mockResolvedValue([]);
-    vi.spyOn(api, 'request').mockResolvedValue({ items: [], total: 0, enabled: false, isPlatformAdministrator: false, canAdministerOrganization: false, remainingTokens: null });
+    vi.spyOn(api, 'request').mockResolvedValue({ items: [], total: 0 });
     await show(<OrganizationSettings />);
     const options = (label: string) => Array.from(screen.getByLabelText(label).querySelectorAll('option'), option => option.textContent);
     await waitFor(() => expect(options('Perfil do convite')).toEqual(['Administrador', 'Gestor', 'Membro', 'Externo']));

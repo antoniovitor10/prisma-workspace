@@ -2,7 +2,7 @@
 titulo: Organização, membros e convites
 resumo: Criar e trocar de organização, convidar pessoas, perfis e as configurações da organização.
 ordem: 1
-atualizado_em: 2026-12-01
+atualizado_em: 2026-12-21
 revisar_ate: 2027-06-01
 paginas:
   - /home#primeiros-passos
@@ -65,7 +65,6 @@ Quando você participa de duas ou mais organizações, a barra superior mostra o
 
 Abra pelo menu da conta > **Configurações**. A opção aparece para quem administra a organização. A página tem estas seções:
 
-- **Assistente de IA**: ligar a IA na organização e definir cotas (veja [Administração da instalação](/ajuda/administracao/instalacao-e-configuracao#assistente-de-ia)).
 - **Preferências gerais**: nome, idioma, fuso horário e início da semana. Botão **Salvar preferências**.
 - **Seu acesso**: mostra o seu perfil.
 - **Membros**: lista as pessoas, com o perfil de cada uma, a caixa **Ativo** e o formulário de convite.

@@ -2,7 +2,7 @@
 titulo: Instalação e configuração do servidor
 resumo: Instalar com Docker Compose, primeiro acesso, administrador da instalação e o nome de cada configuração do servidor, sem valores de segredo.
 ordem: 1
-atualizado_em: 2026-11-27
+atualizado_em: 2026-12-21
 revisar_ate: 2027-02-27
 relacionados:
   - repositorios-e-git/github-app
@@ -30,8 +30,6 @@ Sem o aceite da licença, o script para com "Confirme a licença do SQL Server c
 | `PRISMA_JWT_KEY` | chave que assina as sessões |
 | `PRISMA_SETUP_ENABLED` | liga ou desliga a configuração inicial |
 | `PRISMA_SETUP_TOKEN` | código de instalação do primeiro acesso |
-| `PRISMA_AI_BRIDGE_TOKEN` | credencial da ponte das CLIs de IA (perfil opcional `ai-cli`) |
-| `PRISMA_AI_BRIDGE_ADAPTER` | adaptador da ponte de IA (perfil opcional `ai-cli`) |
 
 ## Primeiro acesso {#primeiro-acesso}
 
@@ -45,7 +43,7 @@ Erros: "Não foi possível autorizar a configuração inicial." (código errado)
 
 ## Administrador da instalação {#administrador-da-instalacao}
 
-A conta criada no primeiro acesso é o **Administrador da instalação**. Esse papel não vem de nenhum perfil de organização: ele cuida das conexões globais de IA, dos limites e do consumo. Outras contas só ganham ou perdem esse papel pelo script `scripts/set-platform-administrator.ps1`, rodado no servidor.
+A conta criada no primeiro acesso é o **Administrador da instalação**. Esse papel não vem de nenhum perfil de organização: ele permite criar outras organizações e administrar os projetos. Outras contas só ganham ou perdem esse papel pelo script `scripts/set-platform-administrator.ps1`, rodado no servidor.
 
 ## Configurações do app {#configuracoes-do-app}
 
@@ -57,19 +55,12 @@ No Docker Compose, as configurações do app são variáveis de ambiente com `__
 | `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` | assinatura das sessões |
 | `Setup__Enabled`, `Setup__Token` | configuração inicial (vêm de `PRISMA_SETUP_ENABLED` e `PRISMA_SETUP_TOKEN`) |
 | `Seed__DemoEnabled` | dados de demonstração (só em desenvolvimento) |
-| `FrontendBaseUrl` | endereço público do Prisma, usado nos links de convite e no login OAuth da IA |
+| `FrontendBaseUrl` | endereço público do Prisma, usado nos links de convite |
 | `Cors__AllowedOrigins__0` | origem permitida do navegador |
 
 ### E-mail {#e-mail}
 
 Convites e o portal externo enviam e-mail pela seção `PortalEmail`: `PortalEmail:Host`, `PortalEmail:Port`, `PortalEmail:Sender`, `PortalEmail:User`, `PortalEmail:Password` e `PortalEmail:EnableSsl`. Sem e-mail configurado o Prisma funciona normalmente: os convites mostram o link para copiar (veja [Convite sem e-mail](/ajuda/organizacao-e-equipes/organizacao#convite-sem-email)).
-
-### Assistente de IA {#assistente-de-ia}
-
-- `Ai:Enabled`: liga ou desliga a IA na instalação inteira (ligada por padrão). Desligada, o botão do assistente some.
-- `Ai:BridgeUrl` e `Ai:BridgeToken`: endereço e credencial da ponte das CLIs de IA.
-- As chaves dos provedores de IA não ficam em configuração: o Administrador da instalação cadastra cada conexão em **Configurações** > **Assistente de IA** > **Conexões da instalação**, e o Prisma guarda a chave cifrada, mostrando só os últimos 4 caracteres.
-- O administrador da organização liga a IA em **IA nesta organização** e define as cotas (vazio usa o padrão da instalação; 0 é sem limite).
 
 ## Integrações e GitHub {#integracoes-e-github}
 

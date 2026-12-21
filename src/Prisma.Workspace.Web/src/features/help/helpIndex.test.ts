@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildIndex, findArticleForPage, helpArticles, isStale, parseArticle, resolveHelpImage, resolveHelpRef, searchHelp, type HelpArticle,
+  buildIndex, findArticleForPage, helpArticles, isStale, parseArticle, resolveHelpImage, resolveHelpRef, searchHelp,
 } from './helpIndex';
-import { buildAssistantHelp, helpArticlesFor, isHelpQuestion } from './helpAssistant';
 import type { Block, Inline } from './markdown';
 import { helpSubjects } from './subjects';
 import { helpTargets } from './helpTargets';
@@ -59,7 +58,7 @@ function images(blocks: Block[]): string[] {
   });
 }
 
-// Mesmos formatos que o servidor recusa em AiHelpContext (CA-6).
+// Formatos de credencial que nenhum artigo pode trazer (CA-6).
 const credentialShape = /pmt_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(?=[A-Za-z0-9+/=_-]*\d)(?=[A-Za-z0-9+/=_-]*[A-Z])(?=[A-Za-z0-9+/=_-]*[a-z])[A-Za-z0-9+/=_-]{40,}/;
 const rawArticles = import.meta.glob<string>('./articles/**/*.md', { eager: true, query: '?raw', import: 'default' });
 
@@ -183,30 +182,5 @@ describe('índice da ajuda', () => {
     const images = { './articles/a/imagens/tela.png': '/assets/tela.png' };
     expect(resolveHelpImage({ folder: './articles/a' }, './imagens/tela.png', images)).toBe('/assets/tela.png');
     expect(resolveHelpImage({ folder: './articles/a' }, 'https://exemplo.invalid/x.png', images)).toBeUndefined();
-  });
-});
-
-describe('ajuda para o assistente (CA-4)', () => {
-  it('reconhece perguntas de uso do produto', () => {
-    expect(isHelpQuestion('Preciso de ajuda com o webhook')).toBe(true);
-    expect(isHelpQuestion('Como faço para emitir um token?')).toBe(true);
-    expect(isHelpQuestion('Onde fica o campo Secret?')).toBe(true);
-    expect(isHelpQuestion('Quais são minhas tarefas?')).toBe(false);
-    expect(isHelpQuestion('O que está atrasado neste projeto?')).toBe(false);
-  });
-
-  it('manda o artigo da página e os relacionados, com âncoras e o aviso de revisão', () => {
-    const help = buildAssistantHelp('/projects/abc/settings', '?secao=metodo', 'como pauso?');
-    expect(help.articles[0].ref).toBe('integracoes/integracoes');
-    expect(help.articles.map((item) => item.ref)).toContain('integracoes/tokens');
-    expect(help.articles.length).toBeLessThanOrEqual(3);
-    expect(help.articles[0].content).toContain('(âncora: ativar-ou-pausar)');
-    expect(help.articles[0].content).not.toMatch(credentialShape);
-    expect(typeof help.articles[0].stale).toBe('boolean');
-  });
-
-  it('sem artigo da página, usa a busca; sem resultado, manda a lista vazia', () => {
-    expect(helpArticlesFor('/reports', '', 'como conecto o webhook do github?').map((item: HelpArticle) => item.ref)).toContain('repositorios-e-git/github-app');
-    expect(helpArticlesFor('/reports', '', 'como faço xyzinexistente?')).toEqual([]);
   });
 });
