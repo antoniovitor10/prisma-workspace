@@ -167,9 +167,13 @@ export function ActionButton({
     return () => window.clearTimeout(timer);
   }, [awaitingLoading, loading]);
 
+  // Libera junto com a tela: num efeito comum, um clique logo após o fim da espera se perderia.
+  useLayoutEffect(() => {
+    if (!busy) inFlight.current = false;
+  }, [busy]);
+
   useEffect(() => {
     if (!busy) {
-      inFlight.current = false;
       setLock(null);
       return;
     }
