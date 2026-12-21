@@ -4,7 +4,7 @@
 
 ## O que é
 
-Prisma WorkSpace: plataforma open source de gestão ágil (Kanban, Scrum, horas, alocação, dashboards, wiki, portal externo e assistente de IA). Escopo do produto: múltiplos quadros, Kanban com arrastar e soltar, subtarefas, alocação de pessoas, anexos, contagem de horas, lead time por etapa, dashboards, Gantt, filtros salvos, ações em massa e automações. O próprio Prisma também é o rastreador do método de trabalho com agentes (`rastreador: prisma`, D100 a D102): ele rastreia a si mesmo.
+Prisma WorkSpace: plataforma open source de gestão ágil (Kanban, Scrum, horas, alocação, dashboards, wiki e portal externo). Escopo do produto: múltiplos quadros, Kanban com arrastar e soltar, subtarefas, alocação de pessoas, anexos, contagem de horas, lead time por etapa, dashboards, Gantt, filtros salvos, ações em massa e automações. O próprio Prisma também é o rastreador do método de trabalho com agentes (`rastreador: prisma`, D100 a D102): ele rastreia a si mesmo.
 
 ## Para quem (cliente e usuários)
 
@@ -37,7 +37,7 @@ Fonte: o antigo `ROADMAP.md`, removido em 2026-10-21 (está no histórico do git
 - **Concluídas:** fases 0 a 7 (fundação, domínio e banco, Kanban, tarefa rica, horas, inteligência, MVP para equipes de TI, portal externo), 9 (renovação visual D68/D70), 10 (visões e consultas por projeto), 11 (home autenticada), 12 (natureza e tipo de trabalho) e 13.1 (setup seguro da Community).
 - **Em andamento:**
   - **Fase 16, método Git (D100 a D102):** a fase 1 (MCP `tools/prisma-mcp`) e o corte 2a (tokens com papel, webhook do GitHub, vínculo task-PR) estão em produção desde 2026-10-18, ligados só para o repositório `cooperarpay` (GitHub App `prisma-metodo-vitor`). Fases 2b (reconciliação) e 3 (gate `prisma/autorizacao`, deploy observado) não foram aprovadas. Os parâmetros do corte 2a (D102, agora ADR-0102) estão como **proposta**, à espera do Vitor.
-  - **Fase 15, assistente de IA (D91):** fundação, conversas por provedor e modelo, ponte CLI; falta o teste humano da assinatura e do chat.
+  - **Fase 15, assistente de IA:** encerrada; o assistente saiu do produto em 2026-12-21 (ADR-0110). Os dados ficam no banco.
   - **Fase 14, programa v2:** lotes de domínio, sprint, identidade e histórico, módulos da Community, produtização e, por último, a consolidação das migrations. O que ainda está vivo vem do `backlog.md` como HUs abertas (ver Legado).
   - **Fase 13, distribuição open source:** licença, SBOM, SemVer, backup e restauração, ensaio de instalação limpa.
   - **Fase 8, aderência ao documento do DETRAN:** registro histórico; os itens abertos foram redistribuídos na fase 14.
@@ -70,7 +70,7 @@ Uma HU que contradiz uma spec antiga aprovada precisa de ADR que diga o que muda
 | tarefa (`WorkItem`) | item de trabalho; o nome evita colidir com `System.Threading.Tasks.Task` |
 | natureza do trabalho | classificação do projeto e da tarefa (fase 12) |
 | portal externo | formulário público para pedidos de fora da organização (fase 7) |
-| ponte de IA | `infra/ai-bridge`, contêiner que fala com as CLIs de IA por assinatura |
+| ponte de IA | `infra/ai-bridge`, contêiner do antigo assistente; sem uso pelo produto, ainda conferido pelo deploy (ADR-0110) |
 | método Git | integração do método com o GitHub: tokens com papel, webhook, vínculo task-PR (D100 a D102) |
 | G-SPEC, G-MIGRATION, G-WORKFLOW, G-HISTORY, G-SCOPE, G-DEPLOY, G-COMPLETION | nomes antigos dos portões humanos; o equivalente no método está na skill `areas-sensiveis` |
 | D1 a D102 | decisões antigas da `DECISIONS.md`; hoje ADR-0001 a ADR-0102 |

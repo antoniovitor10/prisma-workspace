@@ -47,7 +47,7 @@ metadata:
 | `SavedFilter` / `ProjectSavedQuery` | Filtro pessoal / Consulta salva | Filtros rápidos pessoais por quadro (ADR-0064) e consultas estruturadas do compositor visual por projeto (ADR-0071). |
 | `AutomationRule` | Regra de automação | Regra declarativa no escopo do projeto com gatilho, condições e ação auditada e idempotente (ADR-0037). |
 | `WikiPage` / `WikiPageVersion` | Página e versão de Wiki | Base de conhecimento em Markdown por projeto, com árvore hierárquica e versionamento imutável a cada edição (`referencias/wiki-knowledge.md`). |
-| `AiProviderConnection` / `AiConversation` | Conexão e conversa de IA | Assistente de IA com modelo trazido pelo usuário (BYOM: API key ou CLI oficial por assinatura — ADR-0091, ADR-0094, ADR-0095). |
+| `AiProviderConnection` / `AiConversation` | Conexão e conversa de IA (sem uso) | Dados guardados do assistente de IA, removido do produto em 2026-12-21 (ADR-0110). Só as entidades e tabelas continuam. |
 | `MethodGitIntegration` / `MethodDelivery` | Integração Git do método | Vínculo de projeto provisionado com GitHub App, tokens por papel de agente e webhooks assinados que movem cartões no quadro do método (ADR-0100, ADR-0101, ADR-0102). |
 
 ## Regras de negócio e invariantes vigentes
@@ -168,10 +168,10 @@ Extraído de `context/index.yaml` e atualizado para apontar para as 48 referênc
 - **Código:** `src/Prisma.Workspace.Domain/Entities/WikiPage.cs`, `src/Prisma.Workspace.Domain/Entities/WikiPageVersion.cs`, `src/Prisma.Workspace.Application/Features/Wiki/`, `src/Prisma.Workspace.Api/Controllers/WikiController.cs`, `src/Prisma.Workspace.Web/src/pages/Wiki/`
 - **Testes:** `tests/Prisma.Workspace.Tests/Wiki/`, `src/Prisma.Workspace.Web/src/pages/Wiki/WikiPage.test.tsx`
 
-### 19. `ai_assistant` — Assistente de IA no Prisma WorkSpace (BYOM)
-- **Referências:** `referencias/ai-assistant-foundation.md`, `referencias/ai-connection-onboarding.md`, `referencias/ai-conversation-experience.md`, `referencias/ai-gemini-subscription.md`
-- **Código:** `src/Prisma.Workspace.Domain/Entities/Ai*.cs`, `src/Prisma.Workspace.Application/Features/Ai/`, `src/Prisma.Workspace.Infrastructure/Ai/`, `src/Prisma.Workspace.Api/Controllers/Ai*.cs`, `src/Prisma.Workspace.Web/src/components/AiAssistant/`, `src/Prisma.Workspace.Web/src/pages/AiSettings/`, `tools/ai-cli-bridge/`
-- **Testes:** `tests/Prisma.Workspace.Tests/Ai/`, `src/Prisma.Workspace.Web/src/components/AiAssistant/AiAssistantDrawer.test.tsx`, `src/Prisma.Workspace.Web/src/pages/AiSettings/AiSettingsPage.test.tsx`, `src/Prisma.Workspace.Web/e2e/tests/13-ai-assistant/`
+### 19. `ai_assistant` — Assistente de IA (removido, ADR-0110)
+- **Referências (histórico):** `referencias/ai-assistant-foundation.md`, `referencias/ai-connection-onboarding.md`, `referencias/ai-conversation-experience.md`, `referencias/ai-gemini-subscription.md`
+- **Código que resta:** `src/Prisma.Workspace.Domain/Entities/AiAssistant.cs`, `src/Prisma.Workspace.Infrastructure/Persistence/Configurations/AiAssistantConfiguration.cs` e a limpeza das conversas de membro desativado em `AppDbContext.cs`
+- **Testes:** `tests/Prisma.Workspace.Tests/MultitenancyPersistenceTests.cs`, `src/Prisma.Workspace.Web/e2e/assistant-removed.spec.ts`
 
 ### 20. `method_git` — Integração Git do Método (MCP + GitHub App + Webhooks)
 - **Referências:** `referencias/metodo-git-integration.md`

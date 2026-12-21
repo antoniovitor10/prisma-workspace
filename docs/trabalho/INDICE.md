@@ -120,11 +120,11 @@
 | [ADR-0088](../decisoes/ADR-0088-navegacao-global-no-cabecalho-e-painel-lateral-restrito-ao-c.md) | Navegação global no cabeçalho e painel lateral restrito ao contexto do projeto | aceita | 2026-09-10 |
 | [ADR-0089](../decisoes/ADR-0089-colunas-independentes-por-quadro-com-preservacao-de-dados-e.md) | Colunas independentes por quadro com preservação de dados e exclusão assistida | aceita | 2026-09-22 |
 | [ADR-0090](../decisoes/ADR-0090-exigencia-de-acesso-efetivo-ao-projeto-antes-de-atribuir-tar.md) | Exigência de acesso efetivo ao projeto antes de atribuir tarefa | aceita | 2026-09-22 |
-| [ADR-0091](../decisoes/ADR-0091-assistente-de-ia-no-prisma-workspace-com-modelo-trazido-pelo.md) | Assistente de IA no Prisma WorkSpace com modelo trazido pelo instalador | aceita | 2026-09-24 |
+| [ADR-0091](../decisoes/ADR-0091-assistente-de-ia-no-prisma-workspace-com-modelo-trazido-pelo.md) | Assistente de IA no Prisma WorkSpace com modelo trazido pelo instalador | substituida | 2026-09-24 |
 | [ADR-0092](../decisoes/ADR-0092-organizacao-local-do-monorepo-em-desktop-prisma-com-landing.md) | Organização local do monorepo em Desktop/prisma com landing integrada | aceita | 2026-10-05 |
 | [ADR-0093](../decisoes/ADR-0093-deploy-automatico-validado-por-ci-manifesto-de-migrations-e.md) | Deploy automático validado por CI, manifesto de migrations e contêiner de rollback | aceita | 2026-10-06 |
-| [ADR-0094](../decisoes/ADR-0094-suporte-a-gemini-por-assinatura-via-cli-oficial-na-ponte-de.md) | Suporte a Gemini por assinatura via CLI oficial na ponte de IA | aceita | 2026-10-07 |
-| [ADR-0095](../decisoes/ADR-0095-selecao-de-provedor-e-modelo-por-conversa-no-chat-do-assiste.md) | Seleção de provedor e modelo por conversa no chat do assistente de IA | aceita | 2026-10-07 |
+| [ADR-0094](../decisoes/ADR-0094-suporte-a-gemini-por-assinatura-via-cli-oficial-na-ponte-de.md) | Suporte a Gemini por assinatura via CLI oficial na ponte de IA | substituida | 2026-10-07 |
+| [ADR-0095](../decisoes/ADR-0095-selecao-de-provedor-e-modelo-por-conversa-no-chat-do-assiste.md) | Seleção de provedor e modelo por conversa no chat do assistente de IA | substituida | 2026-10-07 |
 | [ADR-0096](../decisoes/ADR-0096-arranjo-inicial-do-time-de-agentes-maestro-tear-prumo-e-faro.md) | Arranjo inicial do time de agentes Maestro, Tear, Prumo e Farol no Maestri | substituida | 2026-10-07 |
 | [ADR-0097](../decisoes/ADR-0097-migracao-do-desenvolvimento-dos-agentes-para-o-servidor-cont.md) | Migração do desenvolvimento dos agentes para o servidor Contabo com Batuta | substituida | 2026-10-13 |
 | [ADR-0098](../decisoes/ADR-0098-risco-aceito-de-network-mode-host-nos-ambientes-de-desenvolv.md) | Risco aceito de network_mode host nos ambientes de desenvolvimento e QA do servidor | aceita | 2026-10-13 |
@@ -140,3 +140,4 @@
 | [ADR-0107](../decisoes/ADR-0107-card-que-sai-do-backlog-entra-na-sprint-ativa-unica.md) | Card que sai da coluna de backlog entra na única sprint ativa do projeto | aceita | 2026-11-30 |
 | [ADR-0108](../decisoes/ADR-0108-projeto-arquivado-sai-tambem-das-horas-e-relatorios.md) | Projeto arquivado sai também das horas, das equipes e dos relatórios | aceita | 2026-11-30 |
 | [ADR-0109](../decisoes/ADR-0109-perfil-geral-limita-e-projeto-so-restringe.md) | O perfil geral vale sempre e o papel no projeto só restringe; quatro perfis e três papéis oferecidos | aceita | 2026-12-01 |
+| [ADR-0110](../decisoes/ADR-0110-remocao-do-assistente-de-ia.md) | O assistente de IA sai do Prisma WorkSpace; os dados ficam guardados | aceita | 2026-12-21 |

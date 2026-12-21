@@ -1,6 +1,6 @@
 ---
 name: integracoes
-description: Integrações externas e internas do Prisma WorkSpace - GitHub App e webhook do método Git, servidor MCP do rastreador (tools/prisma-mcp), provedores de IA por API e a ponte das CLIs de IA (prisma-ai-bridge), e-mail SMTP do portal e convites, SignalR do quadro - com configuração, autenticação, onde está no código e armadilhas. Use em task que mexa em qualquer uma delas, ao configurar o rastreador prisma e ao depurar webhook, MCP, chat de IA ou e-mail.
+description: Integrações externas e internas do Prisma WorkSpace - GitHub App e webhook do método Git, servidor MCP do rastreador (tools/prisma-mcp), e-mail SMTP do portal e convites, SignalR do quadro - com configuração, autenticação, onde está no código e armadilhas. Use em task que mexa em qualquer uma delas, ao configurar o rastreador prisma e ao depurar webhook, MCP ou e-mail.
 metadata:
   origem: projeto
   versao: "2"
@@ -11,8 +11,8 @@ metadata:
 
 ## Regras
 
-- Configuração só por variável de ambiente ou configuração do contêiner; as chaves sensíveis ficam **vazias** em `src/Prisma.Workspace.Api/appsettings.json` (princípio 4). Nunca grave token, segredo de webhook, chave privada da GitHub App, senha SMTP ou credencial de IA em arquivo versionado, log ou relatório.
-- Integração real com terceiros em teste só com dublê (GitHub falso, provedor de IA falso). Nada de chamar o GitHub, provedores de IA ou SMTP reais a partir de testes.
+- Configuração só por variável de ambiente ou configuração do contêiner; as chaves sensíveis ficam **vazias** em `src/Prisma.Workspace.Api/appsettings.json` (princípio 4). Nunca grave token, segredo de webhook, chave privada da GitHub App ou senha SMTP em arquivo versionado, log ou relatório.
+- Integração real com terceiros em teste só com dublê (GitHub falso). Nada de chamar o GitHub ou SMTP reais a partir de testes.
 - Toda mudança aqui é área sensível (skill `areas-sensiveis`) e passa pela revisão de segurança.
 
 ## Método Git (GitHub App e webhook)
@@ -32,13 +32,9 @@ metadata:
 - **Rascunho e abertura do PR (HU-0007):** `preparar_pr(id, titulo, corpo)` grava o rascunho do PR (`PUT .../method/tasks/{id}/pull-request-draft`, evento `git_pr_draft_saved`; o atual é o último). Abrir o PR é `POST .../method/tasks/{id}/pull-requests/open`, só para sessão da UI (token do método recebe 403 `interactive_pr_required`), com token de instalação de escrita pedido no clique (ADR-0106).
 - **Onde:** `tools/prisma-mcp/src/` (`server.ts`, `api.ts`, `rules.ts`, `tasks.ts`, `import.ts`), testes em `tools/prisma-mcp/test`, Node >= 22. Os testes não rodam no CI.
 
-## IA (provedores e ponte CLI)
+## Ponte de IA (sem uso pelo produto)
 
-- **Para que serve:** assistente de IA do produto (D91): leitura do workspace, chat privado, sugestões de escrita com aprovação humana.
-- **Provedores por API:** OpenAI, Anthropic, Gemini, OpenRouter e compatíveis com OpenAI, com chave cadastrada pela organização (`src/Prisma.Workspace.Infrastructure/Services/Ai/AiHttpProvider.cs:25-31`). A chave fica cifrada no banco (`EncryptedSecret`, `src/Prisma.Workspace.Domain/Entities/AiAssistant.cs:14`, aberta pelo Data Protection em `Services/Ai/AiService.cs:236`), nunca em log.
-- **Ponte CLI (assinatura):** contêiner `prisma-ai-bridge` (`infra/ai-bridge/server.py`), adaptadores `claude`, `codex` e `gemini` sem ferramentas nem MCP (linhas 18-35); a API fala com ela em `Ai:BridgeUrl` (padrão `http://prisma-ai-bridge:8080/v1`, `Services/Ai/AiService.cs:76`), autenticada por `Ai:BridgeToken` (`Services/Ai/AiService.cs:236`, `AiConnectionOnboarding.cs:120`). As credenciais de assinatura ficam nos volumes `prisma_ai_*_auth` da produção.
-- **Privacidade:** texto passa por `AiRedactionService` antes de sair (`Services/AiRedactionService.cs:31`).
-- **Onde:** `Application/Features/Ai`, `Infrastructure/Services/Ai/`, `Controllers/AiController.cs`, testes `AiFoundationTests.cs`, `AiRedactionTests.cs`, `infra/ai-bridge/test_bridge.py`, E2E `e2e/ai-assistant.spec.ts`.
+- O assistente de IA saiu em 2026-12-21 (ADR-0110): não há provedores, conexões nem chat. Restam `infra/ai-bridge`, `scripts/install-ai-bridge.py` e a conferência da ponte em `scripts/deploy-production.py`; o contêiner `prisma-ai-bridge` e os volumes `prisma_ai_*_auth` continuam na produção até a retirada ser autorizada.
 
 ## E-mail (SMTP)
 
@@ -56,5 +52,5 @@ metadata:
 
 ## Origem das regras
 
-- D79, D91, D94, D95, D100, D101, D102; `tools/prisma-mcp/README.md`; `docs/method-git/contracts-phase2a.md`; arquivos citados acima.
+- D79, D100, D101, D102; `tools/prisma-mcp/README.md`; `docs/method-git/contracts-phase2a.md`; arquivos citados acima.
 - Decisões do Vitor de 2026-10-21 (rastreador prisma na organização Nordevs, ADR-0105).

@@ -81,7 +81,7 @@ testes:
 linha_de_base:
   data: "2026-10-21"       # medida pelo CI 39098740642 da main a2797a7 (todos os jobs verdes)
   testes_falhando: []      # xUnit não roda no CI; última execução completa registrada: 715 de 720 em 2026-10-16
-  e2e_falhando: ["instável no servidor (passa no CI): rich-task-description mobile, board-stage-sync, ai-assistant 149/221/340"]   # CI: 119 passaram, 40 pulados (34 do method-git exigem E2E_METHOD_GIT=1), 0 falhas
+  e2e_falhando: ["instável no servidor (passa no CI): rich-task-description mobile, board-stage-sync"]   # CI: 119 passaram, 40 pulados (34 do method-git exigem E2E_METHOD_GIT=1), 0 falhas
   lint_erros: null
   lint_escopo: "oxlint em src/Prisma.Workspace.Web (cerca de 12 avisos antigos, nenhum erro)"
   build: "passa (3 avisos antigos no backend: xUnit2031 em BoardStructureSqlTests.cs:104, possível null em SprintRepository.cs:19 e ReportBuilderFeature.cs:536)"

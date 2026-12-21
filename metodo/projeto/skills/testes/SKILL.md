@@ -56,7 +56,7 @@ Configuração do Vitest em `src/Prisma.Workspace.Web/vitest.config.ts:6-8` (jsd
 
 - Backend: repositório em memória dentro do próprio teste (`tests/Prisma.Workspace.Tests/UpdateStageCommandHandlerTests.cs:11`), sem framework de mock.
 - Frontend: `vi.spyOn(api, '<método>').mockResolvedValue(...)` no cliente único e `vi.mock` de componentes pesados (`src/Prisma.Workspace.Web/src/layout/Topbar.test.tsx:10-28`).
-- E2E: GitHub falso em `e2e/fixtures/github-fake.mjs`; provedor de IA falso alcançado pela rede do ambiente (D98).
+- E2E: GitHub falso em `e2e/fixtures/github-fake.mjs`.
 
 ## Um exemplo real de cada tipo
 
@@ -67,7 +67,7 @@ Configuração do Vitest em `src/Prisma.Workspace.Web/vitest.config.ts:6-8` (jsd
 
 ## Testes lentos ou instáveis conhecidos
 
-- No CI da `a2797a7` (run 39098740642): 159 execuções E2E, 119 passaram, 40 puladas (34 do método Git, mais casos só de um dos projetos), 0 falhas. No servidor, sob carga e com dados compartilhados, já falharam por tempo: `rich-task-description` no mobile (reabrir o detalhe), `board-stage-sync` e `ai-assistant` (linhas 149, 221 e 340). Falha nova nesses arquivos é diagnóstico, não instabilidade presumida.
+- No CI da `a2797a7` (run 39098740642): 159 execuções E2E, 119 passaram, 40 puladas (34 do método Git, mais casos só de um dos projetos), 0 falhas. No servidor, sob carga e com dados compartilhados, já falharam por tempo: `rich-task-description` no mobile (reabrir o detalhe) e `board-stage-sync`. Falha nova nesses arquivos é diagnóstico, não instabilidade presumida.
 - Vitest completo leva cerca de 5 minutos em série; xUnit completo, alguns minutos com SQL. Última execução completa registrada do xUnit: 715 de 720 em 2026-10-16.
 - Larguras do método (`responsivo-desktop-mobile`: 1440x900, 1366x768, 390x844) valem para capturas de QA; os projetos do Playwright continuam Desktop Chrome e Pixel 5.
 

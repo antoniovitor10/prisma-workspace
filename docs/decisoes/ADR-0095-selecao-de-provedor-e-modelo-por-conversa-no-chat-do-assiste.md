@@ -1,10 +1,11 @@
 ---
 id: ADR-0095
 titulo: "Seleção de provedor e modelo por conversa no chat do assistente de IA"
-status: aceita
+status: substituida # substituida por ADR-0110
 data: 2026-10-07
 origem: "DECISIONS.md D95"
 substitui: ""
+substituida_por: "ADR-0110"
 ---
 
 # ADR-0095 · Seleção de provedor e modelo por conversa no chat do assistente de IA

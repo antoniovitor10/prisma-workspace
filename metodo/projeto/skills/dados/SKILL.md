@@ -29,7 +29,7 @@ metadata:
 | fluxo e histórico | `WorkflowStatus`, `OrganizationWorkflow*`, `StageHistory`, `TaskEvent`, `AuditLog` | idem |
 | Scrum e horas | `Sprint`, `TimeEntry`, `DayJustification` | idem |
 | módulos | `WikiPage*`, `ExternalPortal`, `ExternalForm`, `Notification`, `SavedFilter`, `SavedReport`, `AutomationRule`, `Approval`, `Client` | idem |
-| IA | `AiAssistant.cs` (conexões, conversas, mensagens, uso) | idem |
+| IA (sem uso, ADR-0110) | `AiAssistant.cs` (conexões, conversas, mensagens, uso): tabelas e dados guardados | idem |
 | método Git | `MethodGit.cs`, `MethodSecurity.cs` (tokens, mapeamento de colunas, entregas de webhook, fatos aplicados) | idem |
 | instalação | `InstallationState` (singleton, não reabre: `AppDbContext.cs:199-205`) | idem |
 
@@ -37,7 +37,7 @@ metadata:
 
 ## Dados sensíveis
 
-- Pessoais: nome, e-mail e foto de usuários, comentários, anexos, mensagens do portal externo, conversas com a IA. A IA mascara dados antes de enviar ao provedor (`Services/AiRedactionService.cs:9,31`, máscara `[oculto]`); conversa de membro desativado é apagada (`AppDbContext.cs:168-177`).
+- Pessoais: nome, e-mail e foto de usuários, comentários, anexos, mensagens do portal externo, conversas antigas com a IA (guardadas, sem tela). Conversa de membro desativado é apagada (`AppDbContext.cs`, `SaveWithAiPrivacyAsync`).
 - Segredos: hash de tokens do método (`MethodApiTokens`), refresh tokens, credenciais de conexões de IA. Nunca em log, relatório ou seed.
 - Dado real da produção (DETRAN) nunca vem para teste, fixture, print ou relatório.
 
