@@ -38,7 +38,6 @@ public class CommandHandlerAuthorizationTests
         ["DeleteDayJustificationCommand"] = "justificativa própria",
         ["UpdateMyTaskPrioritiesCommand"] = "ordem pessoal",
         // Decididos no serviço de infraestrutura, com testes próprios.
-        ["AiCommand"] = "AiService confere por operação",
         ["AcceptGitWebhookCommand"] = "entrega assinada do provedor"
     };
 

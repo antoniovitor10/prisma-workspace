@@ -175,7 +175,6 @@ public class AppDbContext : IdentityDbContext
             {
                 var conversations = await AiConversations.Include(x => x.Messages)
                     .Where(x => x.OrganizationId == member.OrganizationId && x.UserId == member.UserId).ToListAsync(cancellationToken);
-                foreach (var conversation in conversations) Services.Ai.AiService.Cancel(conversation.Id);
                 AiConversations.RemoveRange(conversations);
             }
             CaptureAuditEntries();

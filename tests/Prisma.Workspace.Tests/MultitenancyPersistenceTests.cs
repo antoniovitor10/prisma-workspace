@@ -100,6 +100,52 @@ public class MultitenancyPersistenceTests
         Assert.Single(await assertion.ProjectEvents.ToListAsync());
     }
 
+    // O assistente de IA saiu (ADR-0110), mas as conversas continuam guardadas e com as mesmas regras de privacidade.
+    [Fact]
+    public async Task ConversasGuardadas_NaoAparecemParaOutraOrganizacao()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"conversations-{Guid.NewGuid()}")
+            .Options;
+        await using (var seed = new AppDbContext(options))
+        {
+            seed.AiConversations.Add(NewConversation(Guid.NewGuid(), "pessoa"));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var context = new AppDbContext(options, new OrganizationContext(Guid.NewGuid()));
+        Assert.Empty(await context.AiConversations.ToListAsync());
+        Assert.Empty(await context.AiMessages.ToListAsync());
+    }
+
+    [Fact]
+    public async Task DesativarMembro_ApagaSoAsConversasGuardadasDele()
+    {
+        var organizationId = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"conversations-{Guid.NewGuid()}")
+            .Options;
+        await using var context = new AppDbContext(options, new OrganizationContext(organizationId));
+        var member = OrganizationMember.Create(organizationId, "saiu", OrganizationRole.TeamMember);
+        var other = NewConversation(organizationId, "ficou");
+        context.Organizations.Add(NewOrganization(organizationId, "current"));
+        context.OrganizationMembers.Add(member);
+        context.AiConversations.AddRange(NewConversation(organizationId, "saiu"), other);
+        await context.SaveChangesAsync();
+
+        member.Configure(OrganizationRole.TeamMember, false);
+        await context.SaveChangesAsync();
+
+        Assert.Equal(other.Id, Assert.Single(await context.AiConversations.ToListAsync()).Id);
+        Assert.Equal("ficou", Assert.Single(await context.AiMessages.ToListAsync()).Content);
+    }
+
+    private static AiConversation NewConversation(Guid organizationId, string userId) => new()
+    {
+        OrganizationId = organizationId, UserId = userId,
+        Messages = [new AiMessage { Content = userId }]
+    };
+
     private static Organization NewOrganization(Guid id, string slug) => new()
     {
         Id = id, Name = slug.ToUpperInvariant(), Slug = slug, IsActive = true,
