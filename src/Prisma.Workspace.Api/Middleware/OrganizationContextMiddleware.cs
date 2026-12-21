@@ -89,8 +89,6 @@ public class OrganizationContextMiddleware
         // aberta no mesmo navegador não pode recusá-los. Sem tenant definido, os filtros globais seguem fechados.
         if (context.Request.Path.StartsWithSegments("/api/auth", StringComparison.OrdinalIgnoreCase))
             return false;
-        if (path.StartsWith("/api/admin/ai", StringComparison.OrdinalIgnoreCase))
-            return false;
         if (path.Equals("/api/organizations", StringComparison.OrdinalIgnoreCase))
             return false;
         if (path.Equals("/api/organizations/invitations/accept", StringComparison.OrdinalIgnoreCase))

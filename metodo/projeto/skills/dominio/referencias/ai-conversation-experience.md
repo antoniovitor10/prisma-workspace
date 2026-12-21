@@ -1,6 +1,6 @@
 # SPEC-AI-004: Chat inspirado no Zapmind e escolha por conversa
 
-**Status:** approved
+**Status:** superseded (assistente removido em 2026-12-21, ADR-0110). Fica como registro histórico; não descreve o produto atual.
 **G-SPEC:** aprovado pelo PO em 2026-10-07: "Aprovar spec e migration descrita".
 **G-SCOPE:** escolha de provedor/modelo por conversa confirmada pelo PO: "Visual e escolha de provedor/modelo por conversa".
 **G-MIGRATION:** aprovado pelo mesmo aceite explícito para as duas colunas opcionais descritas em Data Impact; primeiro E2E e depois produção após checks.

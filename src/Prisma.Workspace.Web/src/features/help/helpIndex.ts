@@ -177,10 +177,10 @@ const stopwords = new Set(['como', 'faco', 'faz', 'fazer', 'para', 'pra', 'de', 
   'minha', 'com', 'ao', 'aos', 'sobre', 'quero', 'consigo', 'tem', 'ter', 'esta', 'isso', 'isto', 'ou', 'mais']);
 
 /**
- * Busca simples por palavras. Na tela todas as palavras precisam aparecer no artigo; para o
- * assistente (`matchAll: false`) basta uma, e o placar ordena. Título e seções pesam mais.
+ * Busca simples por palavras: todas precisam aparecer no artigo, e o placar ordena.
+ * Título e seções pesam mais.
  */
-export function searchHelp(query: string, articles: HelpArticle[] = helpArticles, { matchAll = true } = {}): HelpSearchResult[] {
+export function searchHelp(query: string, articles: HelpArticle[] = helpArticles): HelpSearchResult[] {
   const terms = slugify(query).split('-').filter((term) => term.length >= 2 && !stopwords.has(term));
   if (terms.length === 0) return [];
   const results: HelpSearchResult[] = [];
@@ -189,7 +189,7 @@ export function searchHelp(query: string, articles: HelpArticle[] = helpArticles
     const summary = slugify(article.summary);
     const body = slugify(article.text);
     const found = (term: string) => title.includes(term) || summary.includes(term) || body.includes(term);
-    if (matchAll ? !terms.every(found) : !terms.some(found)) continue;
+    if (!terms.every(found)) continue;
     let score = 0;
     for (const term of terms) {
       if (title.includes(term)) score += 5;

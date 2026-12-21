@@ -1,6 +1,6 @@
 # SPEC-AI-001: Fundação do assistente de IA — conexões, chat de leitura, uso e cotas
 
-**Status:** approved
+**Status:** superseded (assistente removido em 2026-12-21, ADR-0110). Fica como registro histórico; não descreve o produto atual.
 **G-SPEC:** aprovado pelo PO Vitor em 2026-10-06, pelo pedido explícito "pode aprovar a spec e implementa-la".
 **G-SCOPE/TASK-117:** PO escolheu em 2026-10-06 uma flag no usuário do Identity, independente dos perfis
 da organização. `AspNetUsers.IsPlatformAdministrator` é falsa por padrão, conferida no servidor por requisição.

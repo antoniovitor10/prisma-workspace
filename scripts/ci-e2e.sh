@@ -49,7 +49,7 @@ docker run -d --name "$app" --network "$network" \
   -e ConnectionStrings__DefaultConnection -e Jwt__Key -e Seed__DemoPassword \
   -e ASPNETCORE_ENVIRONMENT=Development -e Seed__DemoEnabled=true -e Setup__Enabled=false -e MethodGit__Enabled=true \
   -e RateLimiting__GlobalPermitLimit=10000 -e RateLimiting__AuthPermitLimit=10000 -e Serilog__MinimumLevel__Default=Warning \
-  -e Ai__BridgeToken=E2E-only-cli-bridge -e Ai__BridgeUrl="http://$runner:18747/v1" -e FrontendBaseUrl=https://prisma.example.invalid \
+  -e FrontendBaseUrl=https://prisma.example.invalid \
   -e MethodGit__Enabled=true -e MethodGit__GitHubApiBaseUrl="http://$runner:$github_fake_port/" \
   -e Serilog__MinimumLevel__Override__Microsoft=Warning \
   -e Serilog__MinimumLevel__Override__Microsoft.EntityFrameworkCore.Database.Command=Warning \
@@ -85,11 +85,10 @@ fi
 export E2E_BASE_URL="http://$app:8080"
 export E2E_API_URL=$E2E_BASE_URL
 export E2E_TEST_USER_EMAIL=admin@prisma.example.invalid
-export E2E_AI_PROVIDER_HOST=$runner
 export E2E_GITHUB_FAKE_PORT=$github_fake_port
 export E2E_SMTP_FAKE_PORT=$smtp_fake_port
 docker run --rm --name "$runner" --network "$network" --ipc=host \
-  -e CI=true -e E2E_BASE_URL -e E2E_API_URL -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e E2E_AI_PROVIDER_HOST -e E2E_GITHUB_FAKE_PORT -e E2E_MAIL_APP_URL -e E2E_SMTP_FAKE_PORT -e E2E_TEST_FILE \
+  -e CI=true -e E2E_BASE_URL -e E2E_API_URL -e E2E_TEST_USER_EMAIL -e E2E_TEST_USER_PASSWORD -e E2E_GITHUB_FAKE_PORT -e E2E_MAIL_APP_URL -e E2E_SMTP_FAKE_PORT -e E2E_TEST_FILE \
   -v "$root:/workspace" -w /workspace/src/Prisma.Workspace.Web \
   -v /workspace/src/Prisma.Workspace.Web/node_modules \
   mcr.microsoft.com/playwright:v1.62.1-noble \

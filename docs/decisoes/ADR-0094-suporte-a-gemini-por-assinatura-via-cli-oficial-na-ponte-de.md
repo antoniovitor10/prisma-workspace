@@ -1,10 +1,11 @@
 ---
 id: ADR-0094
 titulo: "Suporte a Gemini por assinatura via CLI oficial na ponte de IA"
-status: aceita
+status: substituida # substituida por ADR-0110
 data: 2026-10-07
 origem: "DECISIONS.md D94"
 substitui: ""
+substituida_por: "ADR-0110"
 ---
 
 # ADR-0094 · Suporte a Gemini por assinatura via CLI oficial na ponte de IA

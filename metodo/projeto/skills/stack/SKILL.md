@@ -38,12 +38,12 @@ metadata:
 ```
 src/Prisma.Workspace.Domain          entidades, enums, exceções de domínio (sem dependências)
 src/Prisma.Workspace.Application     Features/<Area>/{Commands,Queries} (MediatR), DTOs, validators, interfaces
-src/Prisma.Workspace.Infrastructure  Persistence (AppDbContext, Configurations, Migrations), Repositories, Identity, Services (Ai, MethodGit)
+src/Prisma.Workspace.Infrastructure  Persistence (AppDbContext, Configurations, Migrations), Repositories, Identity, Services (MethodGit, MethodSecurity)
 src/Prisma.Workspace.Api             Controllers, Middleware, Authentication, Realtime (SignalR), Program.cs
 src/Prisma.Workspace.Web             SPA: src/{pages,features,components,layout,services,styles}, e2e/
 tests/Prisma.Workspace.Tests         xUnit
 tools/prisma-mcp                     servidor MCP do rastreador (TypeScript, Node 22)
-infra/ai-bridge                      ponte das CLIs de IA (Python + Node), contêiner próprio
+infra/ai-bridge                      ponte das CLIs de IA, sem uso pelo produto (ADR-0110); o deploy ainda a confere
 apps/landing                         landing estática (fora do build da imagem)
 scripts/                             dev, setup Docker, E2E, deploy, auditoria do snapshot, testes Python
 ```

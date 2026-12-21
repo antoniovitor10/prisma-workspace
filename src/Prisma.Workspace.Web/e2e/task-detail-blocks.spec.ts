@@ -76,8 +76,10 @@ test('detalhe em blocos: cada assunto separado, edição de cada bloco persiste 
     const criteria = block(page, 'Critérios de aceite').getByRole('textbox', { name: 'Critérios de aceite', exact: true });
     await saved(page, path, async () => { await criteria.fill('Cada assunto no seu bloco'); await criteria.blur(); });
     await saved(page, path, () => block(page, 'Dados principais').getByRole('combobox', { name: 'Prioridade', exact: true }).selectOption('2'));
+    // Relativo a hoje: a tarefa em andamento já tem início hoje, e o prazo não pode ser anterior.
+    const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     const due = block(page, 'Planejamento').getByLabel('Prazo', { exact: true });
-    await saved(page, path, async () => { await due.fill('2026-12-18'); await due.blur(); });
+    await saved(page, path, async () => { await due.fill(dueDate); await due.blur(); });
     const hours = block(page, 'Esforço').getByRole('spinbutton', { name: 'Horas previstas', exact: true });
     await saved(page, path, async () => { await hours.fill('12.5'); await hours.blur(); });
     const more = block(page, 'Esforço').getByRole('button', { name: /^Mais campos/ });
@@ -92,7 +94,7 @@ test('detalhe em blocos: cada assunto separado, edição de cada bloco persiste 
     await expect(editor).toContainText('Descrição pelo bloco');
     await expect(criteria).toHaveValue('Cada assunto no seu bloco');
     await expect(block(page, 'Dados principais').getByRole('combobox', { name: 'Prioridade', exact: true })).toHaveValue('2');
-    await expect(due).toHaveValue('2026-12-18');
+    await expect(due).toHaveValue(dueDate);
     await expect(hours).toHaveValue('12.5');
     await expect(points).toHaveValue('5');
     await expect(custom).toHaveValue('Portal');

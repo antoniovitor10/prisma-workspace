@@ -106,18 +106,6 @@ test('D06 campo de equipe tem rótulo visível', async ({ page, authenticatedGot
   expect(await teamName.evaluate(el => Array.from((el as HTMLInputElement).labels ?? []).some(label => label.textContent?.includes('Nome da nova equipe')))).toBe(true);
 });
 
-test('D17 Cancelar fecha formulário de conexão mesmo sem conexões', async ({ page, authenticatedGoto }, info) => {
-  await authenticatedGoto('/settings');
-  const add = page.getByRole('button', { name: 'Adicionar conexão', exact: true });
-  const form = page.getByRole('form', { name: 'Cadastro de conexão IA', exact: true });
-  if (await add.isVisible()) await add.click();
-  await expect(form).toBeVisible();
-  await form.getByRole('button', { name: 'Cancelar', exact: true }).click();
-  await capture(page, info, 'D17');
-  await expect(form).toBeHidden();
-  await expect(add).toBeVisible();
-});
-
 test('D19 título editável da Wiki tem nome acessível', async ({ page, request, authenticatedGoto }, info) => {
   await authenticatedGoto('/projects');
   await withBoardFactory(page, request, async f => {

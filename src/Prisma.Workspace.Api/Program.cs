@@ -326,6 +326,12 @@ try
 
     app.MapControllers();
     app.MapHub<Prisma.Workspace.Api.Realtime.BoardHub>("/hubs/boards");
+    // Rota de API inexistente responde 404; sem isto, o fallback da SPA devolveria index.html com 200.
+    // Só GET e HEAD, os mesmos do fallback abaixo: nos outros métodos a resposta já é a do roteamento.
+    app.MapFallback("/api/{**path}", (HttpContext context) => Results.Problem(
+            Prisma.Workspace.Api.OpenApi.ApiErrors.Problem(404, "not_found", "Recurso não encontrado",
+                "O endereço solicitado não existe.", context.TraceIdentifier)))
+        .WithMetadata(new HttpMethodMetadata([HttpMethods.Get, HttpMethods.Head]));
     app.MapFallbackToFile("index.html", new StaticFileOptions
     {
         OnPrepareResponse = context =>

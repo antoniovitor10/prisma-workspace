@@ -1,10 +1,11 @@
 ---
 id: ADR-0091
 titulo: "Assistente de IA no Prisma WorkSpace com modelo trazido pelo instalador"
-status: aceita
+status: substituida # substituida por ADR-0110
 data: 2026-09-24
 origem: "DECISIONS.md D91"
 substitui: ""
+substituida_por: "ADR-0110"
 ---
 
 # ADR-0091 · Assistente de IA no Prisma WorkSpace com modelo trazido pelo instalador

@@ -104,7 +104,6 @@ Todos os arquivos existentes desta tabela pertencem à Forja. Os nomes de casos 
 | BoardTransfersController e BoardsController exclusão | BoardStructureFeature, BoardStructureRepository, DeleteBoardCommandHandler | TransferDeleteAndRemapCannotAuthorize |
 | ExternalPortalController.Triage e criação externa | ExternalRequestTriageFeature, ExternalPortalFeature, ExternalFormsFeature | ExternalRoutingDoesNotFabricateHumanAuthority |
 | SprintsController.ChangeStatus | SprintsFeature | SprintSideEffectsKeepOriginalActor |
-| AiController e aplicação de sugestões se disponível | Features/Ai, Services/Ai/AiService | AiApplicationKeepsInitiatorAndD91 |
 | Repositórios e SaveChanges[Async] | AppDbContext e WorkItem/custom fields repositories | PersistenceGuardCatchesIndirectWrites |
 | AuthController login/refresh | Autenticação/middleware | MethodCredentialCannotMintUiSession |
 | Filtros/escopos genéricos | ProjectAccessService, PermissionService, WorkItemAccessService, BoardAccessService, OrganizationContextMiddleware | PrincipalCannotBorrowIssuerOrChangeScope |

@@ -1,6 +1,6 @@
 # SPEC-AI-003: Gemini por assinatura e login Google na ponte CLI
 
-**Status:** approved
+**Status:** superseded (assistente removido em 2026-12-21, ADR-0110). Fica como registro histórico; não descreve o produto atual.
 **G-SPEC:** aprovado pelo PO Vitor em 2026-10-07: "Sim, aprovar e implementar", em resposta ao pedido explícito sobre a SPEC-AI-003.
 **Story:** US-AI-010 (`stories/ai-gemini-subscription.md`).
 **Fase:** 15, refinamento do assistente IA (D91).

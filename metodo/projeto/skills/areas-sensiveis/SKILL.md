@@ -1,6 +1,6 @@
 ---
 name: areas-sensiveis
-description: Arquivos, sistemas e áreas do Prisma WorkSpace que não se tocam sem autorização explícita do Vitor - produção na mesma máquina, autenticação, tokens e webhook do método, multi-tenant e permissões, migrations, histórico imutável, workflow, IA e ponte, anexos e portal público, deploy e segredos - e o equivalente no método de cada portão humano antigo (G-SPEC a G-COMPLETION). Use ao planejar ou classificar o risco de uma task, antes de editar qualquer um desses pontos e na revisão de segurança.
+description: Arquivos, sistemas e áreas do Prisma WorkSpace que não se tocam sem autorização explícita do Vitor - produção na mesma máquina, autenticação, tokens e webhook do método, multi-tenant e permissões, migrations, histórico imutável, workflow, ponte de IA, anexos e portal público, deploy e segredos - e o equivalente no método de cada portão humano antigo (G-SPEC a G-COMPLETION). Use ao planejar ou classificar o risco de uma task, antes de editar qualquer um desses pontos e na revisão de segurança.
 metadata:
   origem: projeto
   versao: "1"
@@ -33,7 +33,7 @@ Já em `seguranca.arquivos_proibidos` do `config.yaml`: `.env` e `.env.*` (inclu
 | autenticação e sessão | `Api/Services/JwtTokenService.cs`, `Infrastructure/Services/RefreshTokenService.cs`, Identity, `AuthController` (anônimo), `SetupController` (anônimo, uso único, D79) | acesso indevido |
 | tokens e Git do método | `Api/Authentication/MethodTokenAuthenticationHandler.cs`, `Controllers/MethodTokensController.cs`, `Infrastructure/Identity/MethodTokens/`, `Services/MethodGit/` (`GitHubCryptography.cs:18` HMAC em tempo constante; `MethodGitWebhookController.cs` anônimo, assinado) | um token de agente nunca autoriza task (D101) |
 | multi-tenant e permissões | `AppDbContext.cs:207-274`, `IPermissionService`, `IProjectAccessService`, `Middleware/OrganizationContextMiddleware.cs` | vazamento entre organizações; atribuir não concede acesso (D90) |
-| IA | `Services/Ai/`, `AiRedactionService.cs`, `infra/ai-bridge` (credenciais de assinatura em volumes `prisma_ai_*_auth`) | dado enviado a terceiros; a IA só sugere escrita (D91) |
+| ponte de IA | `infra/ai-bridge`, `scripts/install-ai-bridge.py` (credenciais de assinatura em volumes `prisma_ai_*_auth`) | sem uso desde a ADR-0110, mas o deploy de produção ainda confere a ponte |
 | conteúdo de usuário | anexos e wiki (`HtmlSanitizerService.cs`), portal externo (`ExternalPortalController.cs:141`, anônimo) | XSS, upload malicioso, abuso |
 | CI e deploy (G-DEPLOY) | `.github/workflows/ci.yml` (job deploy), `scripts/deploy-production.py`, `scripts/deployment-manifest.py`, `Dockerfile` | publica em produção |
 | configuração de segurança | `Program.cs:112` (rate limiter), `Middleware/SecurityHeadersMiddleware.cs`, CORS | |

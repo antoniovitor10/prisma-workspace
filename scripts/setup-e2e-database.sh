@@ -11,9 +11,9 @@ from pathlib import Path
 import os, secrets
 qa = os.environ['PRISMA_SERVER_PROFILE'] == 'qa'
 values = dict(line.split('=', 1) for line in Path('.env.example').read_text().splitlines() if line and not line.startswith('#'))
-values.update(MSSQL_SA_PASSWORD='Dev1!'+secrets.token_hex(24), PRISMA_JWT_KEY=secrets.token_hex(48), PRISMA_SETUP_TOKEN=secrets.token_urlsafe(32), PRISMA_HTTP_PORT='3110' if qa else '3100', PRISMA_SQL_PORT='3111' if qa else '3102', PRISMA_DB_NAME='PrismaWorkspace_QA' if qa else 'DetranKanban_E2E', PRISMA_SETUP_ENABLED='false', E2E_TEST_USER_PASSWORD='E2e1!'+secrets.token_hex(24), PRISMA_AI_BRIDGE_TOKEN=secrets.token_hex(32))
+values.update(MSSQL_SA_PASSWORD='Dev1!'+secrets.token_hex(24), PRISMA_JWT_KEY=secrets.token_hex(48), PRISMA_SETUP_TOKEN=secrets.token_urlsafe(32), PRISMA_HTTP_PORT='3110' if qa else '3100', PRISMA_SQL_PORT='3111' if qa else '3102', PRISMA_DB_NAME='PrismaWorkspace_QA' if qa else 'DetranKanban_E2E', PRISMA_SETUP_ENABLED='false', E2E_TEST_USER_PASSWORD='E2e1!'+secrets.token_hex(24))
 if qa:
-    values.update(PRISMA_SERVER_IMAGE='prisma-qa-app:2c3816c', PRISMA_AI_BRIDGE_URL='http://127.0.0.1:3119/v1')
+    values.update(PRISMA_SERVER_IMAGE='prisma-qa-app:2c3816c')
 Path('.env.server-qa' if qa else '.env.server-dev').write_text(''.join(f'{k}={v}\n' for k,v in values.items()))
 PYENV
 fi
@@ -32,8 +32,6 @@ E2E_BASE_URL=http://127.0.0.1:3100
 E2E_API_URL=http://127.0.0.1:3100
 E2E_TEST_USER_EMAIL=admin@prisma.example.invalid
 E2E_TEST_USER_PASSWORD=$E2E_TEST_USER_PASSWORD
-E2E_AI_PROVIDER_HOST=127.0.0.1
-E2E_AI_PROVIDER_PORT=3103
 EOF
 fi
 docker compose -p "$prisma_server_project" --env-file "$prisma_server_env" -f compose.server-dev.yaml up -d --wait database

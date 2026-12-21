@@ -221,7 +221,7 @@ export function headingAnchors(blocks: Block[]): string[] {
   });
 }
 
-/** Texto puro do documento, usado na busca e no contexto do assistente. */
+/** Texto puro do documento, usado na busca. */
 export function blocksText(blocks: Block[]): string {
   return blocks.map((block) => {
     switch (block.kind) {

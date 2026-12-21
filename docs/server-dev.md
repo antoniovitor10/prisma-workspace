@@ -13,7 +13,7 @@ scripts/run-local.sh up
 ```
 
 `compose.server-dev.yaml` usa o Dockerfile existente: React compilado e API na mesma origem.
-Apenas o container do app usa a rede do host para alcançar o fixture IA local, sem alterar
+Apenas o container do app usa a rede do host, sem alterar
 firewall ou rede de outros serviços. Escuta explicitamente em `0.0.0.0:3100`; SQL escuta somente em `127.0.0.1:3102` no host.
 A porta 1433 fica interna ao container. A rede e os volumes recebem prefixo `prisma-dev`.
 O proxy existente respondeu HTTP 401 (autenticação) em
@@ -55,8 +55,7 @@ executa xUnit. O nome exigido pelos testes SQL é diferente do banco Playwright
 Logs e medições locais ficam em `.runlogs/server-dev`, ignorados pelo Git.
 
 Playwright executa desktop e mobile em Chromium, headless, um worker e sem retries por
-padrão local. O provedor falso dos testes IA escuta em `0.0.0.0:3103`; a API alcança esse
-fixture por `127.0.0.1:3103` na rede do host. Não usa conta/modelo real.
+padrão local.
 O app precisa estar saudável antes da suíte. O relatório HTML fica em
 `src/Prisma.Workspace.Web/playwright-report` e os artefatos em `test-results`.
 
@@ -105,5 +104,4 @@ runtime da main e recebeu essa tag, sem copiar imagem/configuração de produç�
 Login oficial do seed: `admin@prisma.example.invalid`. URL, e-mail e senha gerada ficam
 em `.env.qa.login`; somente a senha também fica em `.env.qa.seedpassword`. Configuração
 completa em `.env.server-qa`. Arquivos ignorados pelo Git, modo 600; não copiar valores
-para notas, logs ou mensagens. Perfil QA não fornece ponte IA; seu endereço local
-separado está reservado e as conexões não são copiadas do banco E2E.
+para notas, logs ou mensagens.
