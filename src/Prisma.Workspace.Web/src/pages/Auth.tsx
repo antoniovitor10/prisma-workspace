@@ -8,7 +8,6 @@ import {
   Lock,
   LogIn,
   Mail,
-  Shield,
   Sun,
   Moon,
   Target,
@@ -391,25 +390,6 @@ const PrimaryButton = styled.button`
   &:disabled { opacity: 0.7; cursor: not-allowed; }
 `;
 
-const Divider = styled.div`
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  margin: 4px 0;
-  color: ${({ theme }) => theme.color.textMuted};
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-
-  &::before, &::after {
-    content: '';
-    height: 1px;
-    background: ${({ theme }) => theme.color.border};
-  }
-`;
-
 const SecondaryButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -569,7 +549,6 @@ export const Auth: React.FC = () => {
   const [error, setError] = useState<string | null>(
     incompleteConfirmation ? 'Este link de confirmação está incompleto.' : null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [ssoNotice, setSsoNotice] = useState<string | null>(null);
   const [setupAvailable, setSetupAvailable] = useState(false);
 
   const continueWithoutInvitation = () => {
@@ -680,7 +659,6 @@ export const Auth: React.FC = () => {
     setLoading(true);
     setError(null);
     setNotice(null);
-    setSsoNotice(null);
     setPendingConfirmation(false);
 
     try {
@@ -855,7 +833,6 @@ export const Auth: React.FC = () => {
               <SecondaryButton type="button" onClick={continueWithoutInvitation}>Ir para o login</SecondaryButton>
             </div>}
             {notice && <Alert $tone="info" role="status"><Info size={16} /><span>{notice}</span></Alert>}
-            {ssoNotice && <Alert $tone="info"><Shield size={16} /><span>{ssoNotice}</span></Alert>}
 
             {confirming && <Alert $tone="info" role="status"><Info size={16} /><span>Confirmando seu e-mail...</span></Alert>}
             {pendingConfirmation && flow === 'login' && !isRegister && (
@@ -954,19 +931,6 @@ export const Auth: React.FC = () => {
               </PrimaryButton>
               {flow === 'confirm' && resendWait > 0 && <ResendHint>Você pode reenviar de novo em {resendWait} s.</ResendHint>}
             </Form>}
-
-            {flow === 'login' && !isRegister && (
-              <>
-                <Divider>ou</Divider>
-                <SecondaryButton
-                  type="button"
-                  onClick={() => setSsoNotice('SSO corporativo estará disponível nas edições Cloud e Enterprise.')}
-                >
-                  <Shield size={16} />
-                  Entrar com SSO (Conta corporativa)
-                </SecondaryButton>
-              </>
-            )}
 
             <FooterNote>
               {flow === 'forgot' || flow === 'reset' || flow === 'confirm' ? (

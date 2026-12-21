@@ -65,8 +65,8 @@ O benchmark privilegia padrões operacionais, não cópia visual:
    Planeje/Colabore/Acompanhe/Decida/Entregue alinhados no rodapé do painel de marca. A marca antiga do Detran não aparece.
 5. O formulário de login deve ocupar uma superfície própria entre 420 e 480 px, preservar fluxos de cadastro,
    confirmação e recuperação e manter a ação principal inequívoca.
-6. SSO indisponível não pode competir visualmente com `Entrar`; deve aparecer como opção secundária identificada como
-   Cloud/Enterprise ou ser divulgado progressivamente.
+6. O login oferece só e-mail e senha; a tela não anuncia SSO nem outra forma de entrar que não exista (decisão do
+   desenvolvedor de 2026-12-21).
 7. Em mobile, conteúdo decorativo deve ser reduzido; marca, título, formulário, recuperação e ação primária devem caber
    em uma leitura vertical direta, com touch targets de no mínimo 44 px.
 8. A topbar deve preservar destinos e utilitários da spec aprovada, com busca/comando como ponto de entrada claro,
